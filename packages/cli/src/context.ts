@@ -31,7 +31,10 @@ export async function waitForDaemon(
       // After a restart, the old process may still answer for a moment.
       if (health.pid === options.replacing) last = new Error('the previous daemon is still stopping')
       else if (!options.configured || health.configured) return health
-      else last = new Error('the daemon runs but is not configured')
+      else
+        last = new Error(
+          `the daemon runs but could not start with its settings${health.lastError ? `: ${health.lastError}` : ''} (see \`orcagram doctor\`)`,
+        )
     } catch (err) {
       if (isOrcagramError(err, 'incompatible_api')) throw err
       last = err

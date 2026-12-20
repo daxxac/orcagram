@@ -41,9 +41,17 @@ export async function bringUpService(
   return waitForDaemon(ctx.client, { timeoutMs: 30_000, replacing, configured: options.configured })
 }
 
+/**
+ * Whether there are settings for the daemon to start its engine with: then a fresh daemon is
+ * waited for until it has (its HTTP API answers a moment before the engine is configured).
+ */
+function hasSettings(ctx: Context): boolean {
+  return fs.existsSync(ctx.paths.configFile)
+}
+
 export async function runStart(ctx: Context): Promise<void> {
   const runtime = installRuntime(ctx.paths)
-  const health = await bringUpService(ctx, runtime)
+  const health = await bringUpService(ctx, runtime, { configured: hasSettings(ctx) })
   installShim(runtime)
   out(
     `Orcagram ${health.version} is running (pid ${health.pid})${health.configured ? '' : ' — not configured yet: run orcagram init'}`,
@@ -68,7 +76,11 @@ export async function runRestart(ctx: Context): Promise<void> {
   if (!serviceState().loaded) return runStart(ctx)
   const before = await daemonHealth(ctx.client)
   restartService()
-  const health = await waitForDaemon(ctx.client, { timeoutMs: 30_000, replacing: before?.pid })
+  const health = await waitForDaemon(ctx.client, {
+    timeoutMs: 30_000,
+    replacing: before?.pid,
+    configured: hasSettings(ctx),
+  })
   out(`Restarted (pid ${health.pid}).`)
 }
 
