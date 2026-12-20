@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type {
   AuditEntry,
   DeliveryStatus,
@@ -12,6 +12,7 @@ import type {
   StoredProject,
   StoredSession,
 } from '@orcagram/core'
+import { sqlite } from './sqlite.js'
 
 /**
  * Each record is stored whole as JSON next to the columns the store queries by. Migrations run in
@@ -131,7 +132,7 @@ export class SqliteStore implements Store {
       if (!fs.existsSync(file)) fs.closeSync(fs.openSync(file, 'a', 0o600))
       fs.chmodSync(file, 0o600)
     }
-    this.db = new DatabaseSync(file)
+    this.db = new (sqlite().DatabaseSync)(file)
     this.db.exec('PRAGMA busy_timeout = 5000')
     if (file !== ':memory:') this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec('PRAGMA synchronous = NORMAL')

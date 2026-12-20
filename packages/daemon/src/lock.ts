@@ -1,6 +1,7 @@
 import fs from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { OrcagramError } from '@orcagram/shared'
+import { sqlite } from './sqlite.js'
 
 /** SQLITE_BUSY: another connection holds the lock. */
 const SQLITE_BUSY = 5
@@ -99,7 +100,7 @@ export class InstanceLock {
 
   static acquire(file: string): InstanceLock {
     clearLegacyLock(file)
-    const db = new DatabaseSync(file, { timeout: 0 })
+    const db = new (sqlite().DatabaseSync)(file, { timeout: 0 })
     try {
       // In exclusive locking mode SQLite keeps every lock it takes until the connection closes.
       db.exec('PRAGMA locking_mode = EXCLUSIVE')
