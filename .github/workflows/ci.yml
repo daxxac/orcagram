@@ -22,7 +22,7 @@ jobs:
         # The oldest supported Node.js, and the latest of each LTS line.
         node: ["22.16", 22.x, 24.x]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
