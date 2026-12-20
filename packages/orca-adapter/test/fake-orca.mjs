@@ -18,22 +18,23 @@ for (const a of argv) {
   } else positional.push(a)
 }
 
+// Each reply ends the fake by running out of work, never by process.exit(): stdout to a pipe is
+// asynchronous on macOS, and exiting at once would cut a long reply the reader has not drained yet.
 function ok(result) {
   process.stdout.write(JSON.stringify({ id: 'x', ok: true, result, _meta: { runtimeId: 'fake' } }))
-  process.exit(0)
+  process.exitCode = 0
 }
 function fail(code, message = code) {
   process.stdout.write(JSON.stringify({ id: 'x', ok: false, error: { code, message } }))
-  process.exit(1)
+  process.exitCode = 1
 }
 
 const command = positional.slice(0, 2).join(' ')
 const forced = world.fail?.[command]
 if (forced === 'garbage') {
   process.stderr.write('boom: not json\n')
-  process.exit(3)
-}
-if (forced === 'hang') setTimeout(() => ok({}), 60_000)
+  process.exitCode = 3
+} else if (forced === 'hang') setTimeout(() => ok({}), 60_000)
 else if (forced) fail(forced.code, forced.message)
 else run()
 

@@ -113,8 +113,9 @@ export class OrcaCli {
           let envelope: Envelope | null = null
           try {
             envelope = JSON.parse(stdout) as Envelope
-          } catch {
-            envelope = null
+          } catch (parseErr) {
+            // Not an envelope (a crash, an old Orca, cut output): reported from stderr below.
+            if (!(parseErr instanceof SyntaxError)) throw parseErr
           }
           if (envelope && typeof envelope.ok === 'boolean') {
             if (envelope.ok) resolve(envelope.result as T)
