@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0]
+
+First public release.
+
+- One Telegram forum topic per Orca project, created and renamed automatically.
+- Replies routed to the exact agent session; messages to ended sessions are never typed into the shell.
+- MCP server: `notify_user`, `ask_user`, `get_reply`, `send_file`, `send_screenshot`, `get_connection_status`.
+- CLI for agents and scripts: `notify`, `ask`, `reply`.
+- Bot commands: `/waiting`, `/status`, `/all`, `/agents`, `/screen`, `/last`, `/new`, `/stop`, `/resume`, `/queue`,
+  `/mute`, `/unmute`, `/mirror`, `/sync`, `/dashboard`, `/bind`, `/help`.
+- Pinned live dashboard, voice messages (local Whisper or OpenAI-compatible API), files and photos both ways.
+- Orca plugin (`orcagram plugin install`, approved by you in Orca): `/resume` reopens ended agent conversations and
+  agent status reaches Telegram at once.
+- Outbound file policy: agents send files from their own project, temp folders and `files.allowedRoots` only;
+  credential files are always refused.
+- Turn mirroring is opt-in (`relay.mirror`, `/mirror on`); finished history is pruned after `history.retentionDays`.
+- `orcagram init`, `doctor`, `mcp install`, `voice key`, launchd background service, English and Russian.

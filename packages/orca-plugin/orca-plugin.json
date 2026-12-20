@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "orcagram",
+  "name": "Orcagram",
+  "version": "0.1.0",
+  "description": "Connects Orca to Orcagram (Telegram for your agents): agent status reaches Telegram at once, and ended sessions can be resumed from Telegram.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "capabilities": [{ "kind": "agent:read" }, { "kind": "agent:launch" }, { "kind": "workspace:read" }],
+  "contributes": {
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" }
+    ],
+    "commands": [{ "id": "orcagram.status", "title": "Orcagram: Connection status" }],
+    "statusBarItems": [
+      {
+        "id": "orcagram",
+        "text": "Orcagram",
+        "icon": "bell",
+        "tooltip": "Orcagram — Telegram for your agents",
+        "command": "orcagram.status"
+      }
+    ]
+  }
+}

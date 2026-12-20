@@ -1,0 +1,41 @@
+{
+  "name": "orcagram",
+  "version": "0.1.0",
+  "description": "Telegram for AI coding agents in Orca: one topic per project, replies reach the exact agent session",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "orca",
+    "telegram",
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "mcp",
+    "notifications"
+  ],
+  "bin": {
+    "orcagram": "dist/orcagram.mjs"
+  },
+  "files": [
+    "dist/orcagram.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@orcagram/core": "workspace:*",
+    "@orcagram/daemon": "workspace:*",
+    "@orcagram/mcp-server": "workspace:*",
+    "@orcagram/orca-adapter": "workspace:*",
+    "@orcagram/orca-plugin": "workspace:*",
+    "@orcagram/shared": "workspace:*",
+    "@orcagram/telegram-adapter": "workspace:*",
+    "punycode": "2.3.1",
+    "smol-toml": "^1.9.1"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "orcagram-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "Orcagram \u2014 a Telegram bridge for AI coding agents running in Orca",
+  "license": "MIT",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "orcagram": "tsx packages/cli/src/bin.ts",
+    "build": "pnpm --filter orcagram run build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "plugin:validate": "pnpm --filter @orcagram/orca-plugin run build && orca plugin validate packages/orca-plugin/dist --json"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

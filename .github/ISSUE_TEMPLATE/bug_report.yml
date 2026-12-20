@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security issues:** please use [private reporting](https://github.com/daxxac/orcagram/security/advisories/new) instead.
+        Never paste your bot token, chat ids or API keys — `orcagram doctor --json` and the log are already redacted.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start Claude Code in project …
+        2. Reply to its message in Telegram …
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `orcagram doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines (`orcagram logs -n 100`)
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: orcagram 0.1.0 · Orca 1.x · macOS 26 · Node 22.16 · agent (Claude Code / Codex / …)
+    validations:
+      required: true

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, test, build
+    # The background service and the secret store target macOS.
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        # The oldest supported Node.js, and the latest of each LTS line.
+        node: ["22.16", 22.x, 24.x]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: Smoke test the bundle
+        run: |
+          node packages/cli/dist/orcagram.mjs version
+          node packages/cli/dist/orcagram.mjs demo --fast

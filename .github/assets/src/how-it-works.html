@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Helvetica, Arial, sans-serif;
+    background: linear-gradient(135deg, #ffe4f1 0%, #f3e8ff 55%, #e0f2fe 100%);
+    position: relative; color: #3b2552;
+  }
+  .bubble-bg { position: absolute; border-radius: 50%; background: #fff; }
+  .abs { position: absolute; }
+
+  /* header */
+  #brand { left: 60px; top: 30px; display: flex; align-items: baseline; gap: 14px; }
+  #brand .name { font-size: 40px; font-weight: 800; letter-spacing: -0.5px;
+    background: linear-gradient(90deg, #ec4899, #a855f7); -webkit-background-clip: text; color: transparent; }
+  #brand .sub { font-size: 19px; color: #86507a; }
+
+  /* mac window */
+  #mac { left: 60px; top: 104px; width: 690px; height: 470px; border-radius: 16px; background: #fff;
+    box-shadow: 0 30px 60px -20px rgba(124, 58, 237, .35), 0 0 0 1px rgba(168, 85, 247, .18); overflow: hidden; }
+  #mac .bar { height: 40px; background: linear-gradient(#fdf2f8, #faf5ff); display: flex; align-items: center;
+    padding: 0 16px; gap: 8px; border-bottom: 1px solid #f3e8ff; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  #mac .bar .title { margin-left: 14px; font-size: 14px; font-weight: 600; color: #7e5a8e; }
+  #mac .bar .title b { color: #db2777; }
+  .pane { position: absolute; left: 14px; right: 14px; border-radius: 12px; background: #2a1b3d; overflow: hidden; }
+  .pane .ph { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 13px;
+    color: #f5d0fe; background: #36244d; font-weight: 600; }
+  .pane .ph .st { margin-left: auto; font-weight: 500; font-size: 12px; padding: 3px 10px; border-radius: 10px; }
+  .pane .body { padding: 10px 16px; font: 13.5px/1.5 "SF Mono", Menlo, monospace; color: #e9d5ff; }
+  .ln { white-space: pre; overflow: hidden; }
+  .ln.user { color: #f9a8d4; }
+  .ln.tool { color: #fbcfe8; background: rgba(236, 72, 153, .18); border-radius: 6px; padding: 0 6px; margin: 2px -6px; }
+  .ln.ok { color: #86efac; }
+  .ln.ret { color: #c4b5fd; }
+  .caret { display: inline-block; width: 8px; height: 15px; background: #f9a8d4; vertical-align: -2px; }
+
+  /* phone */
+  #phone { left: 868px; top: 22px; width: 340px; height: 676px; border-radius: 56px; background: #1d1424;
+    padding: 12px; box-shadow: 0 40px 70px -24px rgba(124, 58, 237, .45), inset 0 0 0 2px #3b2a47; }
+  #screen { position: relative; width: 100%; height: 100%; border-radius: 45px; overflow: hidden; background: #fdf4ff; }
+  #island { left: 50%; top: 11px; width: 104px; height: 30px; margin-left: -52px; background: #000; border-radius: 16px; z-index: 30; }
+  #status { left: 0; right: 0; top: 0; height: 50px; display: flex; justify-content: space-between; align-items: center;
+    padding: 4px 26px 0 38px; font-size: 15px; font-weight: 600; color: #3b2552; z-index: 20; }
+  #tghead { left: 0; right: 0; top: 50px; height: 58px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+    background: rgba(255, 255, 255, .85); border-bottom: 1px solid #f3e8ff; z-index: 10; }
+  #tghead .back { color: #db2777; font-size: 26px; font-weight: 300; margin-right: 2px; }
+  #tghead .av { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #f472b6, #a855f7);
+    display: flex; align-items: center; justify-content: center; font-size: 20px; }
+  #tghead .t1 { font-size: 15px; font-weight: 700; }
+  #tghead .t2 { font-size: 12.5px; color: #a26b97; position: relative; height: 16px; width: 160px; }
+  #tghead .t2 span { position: absolute; left: 0; top: 0; white-space: nowrap; }
+  .chat { position: absolute; left: 0; right: 0; top: 108px; bottom: 64px; padding: 12px 10px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(244, 114, 182, .10) 0 30px, transparent 31px),
+      radial-gradient(circle at 80% 60%, rgba(168, 85, 247, .10) 0 40px, transparent 41px),
+      radial-gradient(circle at 30% 85%, rgba(56, 189, 248, .10) 0 26px, transparent 27px),
+      linear-gradient(180deg, #fdf2f8, #f5f3ff);
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+  .msg { max-width: 86%; background: #fff; border-radius: 16px 16px 16px 6px; padding: 9px 12px 8px;
+    font-size: 13.5px; line-height: 1.38; box-shadow: 0 1px 2px rgba(124, 58, 237, .12); transform-origin: 0 100%; }
+  .msg .who { font-size: 12.5px; font-weight: 700; color: #c026d3; margin-bottom: 2px; }
+  .msg .meta { font-size: 11.5px; color: #8b6d99; margin-bottom: 4px; }
+  .msg .meta code, .ln code { font-family: "SF Mono", Menlo, monospace; }
+  .msg .h { font-weight: 700; margin-bottom: 3px; }
+  .msg .hint { font-size: 11.5px; color: #a78bfa; font-style: italic; margin-top: 4px; }
+  .msg .time { float: right; font-size: 10.5px; color: #b49cc2; margin: 6px 0 0 8px; }
+  .btns { display: flex; gap: 6px; margin-top: 6px; max-width: 86%; transform-origin: 0 0; }
+  .btn { flex: 1; text-align: center; font-size: 13px; font-weight: 600; color: #a21caf; padding: 8px 4px;
+    border-radius: 12px; background: rgba(255, 255, 255, .75); box-shadow: 0 1px 2px rgba(124, 58, 237, .14); }
+  .me { align-self: flex-end; background: linear-gradient(135deg, #fbcfe8, #e9d5ff); border-radius: 16px 16px 6px 16px;
+    transform-origin: 100% 100%; }
+  .quote { border-left: 3px solid #db2777; padding-left: 7px; margin-bottom: 4px; font-size: 12px; color: #9d174d; }
+  .quote b { display: block; font-size: 12px; }
+  #input { left: 0; right: 0; bottom: 0; height: 64px; background: rgba(255, 255, 255, .92); border-top: 1px solid #f3e8ff;
+    display: flex; align-items: center; gap: 10px; padding: 0 12px 12px; z-index: 10; }
+  #input .clip { font-size: 20px; color: #c084fc; }
+  #input .field { flex: 1; height: 36px; border-radius: 18px; border: 1px solid #f0d9f7; background: #fff; display: flex;
+    align-items: center; padding: 0 14px; font-size: 14px; color: #3b2552; white-space: nowrap; overflow: hidden; }
+  #input .field.ph { color: #c4a9d4; }
+  #input .send { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #f472b6, #a855f7);
+    color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; }
+  #replybar { left: 0; right: 0; bottom: 64px; height: 44px; background: rgba(255, 255, 255, .95); border-top: 1px solid #f3e8ff;
+    display: flex; align-items: center; gap: 10px; padding: 0 14px; z-index: 9; font-size: 12.5px; }
+  #replybar .ic { color: #db2777; font-size: 18px; }
+  #replybar .q { border-left: 2px solid #db2777; padding-left: 8px; line-height: 1.25; }
+  #replybar .q b { color: #db2777; display: block; }
+  #push { left: 10px; right: 10px; top: 52px; border-radius: 22px; background: rgba(255, 255, 255, .92);
+    box-shadow: 0 12px 30px -8px rgba(124, 58, 237, .35); padding: 11px 13px; display: flex; gap: 10px; z-index: 25;
+    backdrop-filter: blur(10px); }
+  #push .ic { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #f472b6, #a855f7);
+    display: flex; align-items: center; justify-content: center; font-size: 20px; flex: none; }
+  #push .a { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; }
+  #push .a span { font-weight: 400; color: #a78bb5; font-size: 12px; }
+  #push .b { font-size: 13px; line-height: 1.3; margin-top: 1px; }
+
+  /* plane & trail */
+  #fx { left: 0; top: 0; width: 1280px; height: 720px; pointer-events: none; z-index: 50; }
+  #plane { width: 46px; height: 46px; margin: -23px 0 0 -23px; z-index: 60; }
+  #finger { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; z-index: 40;
+    background: radial-gradient(circle, rgba(255, 255, 255, .95) 0 35%, rgba(236, 72, 153, .35) 36% 100%);
+    box-shadow: 0 6px 16px rgba(190, 24, 93, .35); }
+  #ripple { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid #ec4899; z-index: 39; }
+
+  /* captions */
+  #caption { left: 60px; top: 600px; width: 690px; height: 86px; }
+  .cap { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 14px; }
+  .cap .n { width: 44px; height: 44px; border-radius: 50%; flex: none; background: linear-gradient(135deg, #f472b6, #a855f7);
+    color: #fff; font-weight: 800; font-size: 21px; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 18px -6px rgba(219, 39, 119, .6); }
+  .cap .tx { font-size: 23px; font-weight: 700; color: #4a1d5e; }
+  .cap .tx small { display: block; font-size: 15px; font-weight: 500; color: #9a5c8c; margin-top: 2px; }
+  #outro { left: 0; top: 0; width: 1280px; height: 720px; z-index: 80; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    background: linear-gradient(135deg, rgba(255, 228, 241, .96), rgba(243, 232, 255, .96) 55%, rgba(224, 242, 254, .96)); }
+  #outro .big { font-size: 76px; font-weight: 800; letter-spacing: -1px;
+    background: linear-gradient(90deg, #ec4899, #a855f7); -webkit-background-clip: text; color: transparent; }
+  #outro .s { font-size: 26px; color: #86507a; }
+  #outro .e { font-size: 54px; }
+</style>
+</head>
+<body>
+  <div class="bubble-bg" style="left:1100px;top:-60px;width:220px;height:220px;opacity:.35"></div>
+  <div class="bubble-bg" style="left:-70px;top:520px;width:220px;height:220px;opacity:.35"></div>
+  <div class="bubble-bg" style="left:700px;top:600px;width:160px;height:160px;opacity:.3"></div>
+
+  <div id="brand" class="abs"><span class="name">Orcagram</span><span class="sub">how it works ✨</span></div>
+
+  <!-- Mac window with Orca -->
+  <div id="mac" class="abs">
+    <div class="bar">
+      <div class="dot" style="background:#ff6b9a"></div><div class="dot" style="background:#ffc46b"></div><div class="dot" style="background:#7ddca0"></div>
+      <div class="title"><b>Orca</b> — 2 agents</div>
+    </div>
+    <div class="pane" id="paneA" style="top:54px;height:208px">
+      <div class="ph">🟣 Claude Code <span style="opacity:.6;font-weight:500">· shop · feature/stripe</span><span class="st" id="stA"></span></div>
+      <div class="body" id="bodyA"></div>
+    </div>
+    <div class="pane" id="paneB" style="top:274px;height:182px">
+      <div class="ph">⚪ Codex <span style="opacity:.6;font-weight:500">· blog · main</span><span class="st" id="stB"></span></div>
+      <div class="body" id="bodyB"></div>
+    </div>
+  </div>
+
+  <!-- iPhone with Telegram -->
+  <div id="phone" class="abs">
+    <div id="screen">
+      <div id="island" class="abs"></div>
+      <div id="status" class="abs"><span>9:41</span><span style="display:flex;align-items:center;gap:5px;font-size:9px;letter-spacing:0">▂▄▆█ <span style="display:inline-block;width:24px;height:12px;border:1.5px solid #3b2552;border-radius:4px;padding:1.5px"><span style="display:block;height:100%;width:80%;background:#3b2552;border-radius:1.5px"></span></span></span></div>
+      <div id="tghead" class="abs">
+        <span class="back">‹</span>
+        <div class="av">🐋</div>
+        <div><div class="t1">My agents</div><div class="t2"><span id="topicA"># 🛍 shop</span><span id="topicB"># 📄 blog</span></div></div>
+      </div>
+
+      <div class="chat" id="chatA">
+        <div class="msg" style="opacity:.55">
+          <div class="who">Orcagram</div>
+          <div>📌 🟢 1 working · 🟡 0 waiting</div><span class="time">9:38</span>
+        </div>
+        <div class="msg" id="qmsg">
+          <div class="who">Orcagram</div>
+          <div class="meta">🟣 Claude Code · <code>feature/stripe</code></div>
+          <div class="h">❓ Decision needed</div>
+          <div>Stripe Checkout or Payment Element for the new flow?</div>
+          <div class="hint">↩️ Reply or tap a button</div>
+        </div>
+        <div class="btns" id="qbtns"><div class="btn" id="btnCheckout">Checkout</div><div class="btn">Payment Element</div></div>
+        <div class="msg" id="ansmsg"><div class="who">Orcagram</div><div>✅ <b>Answer:</b> Checkout</div><span class="time">9:41</span></div>
+      </div>
+
+      <div class="chat" id="chatB">
+        <div class="msg" id="donemsg">
+          <div class="who">Orcagram</div>
+          <div class="meta">⚪ Codex · <code>main</code></div>
+          <div class="h">✅ Done — Blog deployed</div>
+          <div>Production is on <code>v2.4.0</code>, all checks green.</div><span class="time">9:42</span>
+        </div>
+        <div class="msg me" id="mymsg">
+          <div class="quote"><b>Orcagram</b>✅ Done — Blog deployed</div>
+          <div>Great, now regenerate the sitemap 💅</div><span class="time">9:42 ✓✓</span>
+        </div>
+      </div>
+
+      <div id="replybar" class="abs"><span class="ic">↩</span><div class="q"><b>Reply to Codex</b>✅ Done — Blog deployed</div></div>
+      <div id="input" class="abs"><span class="clip">📎</span><div class="field ph" id="field">Message</div><div class="send">↑</div></div>
+
+      <div id="push" class="abs">
+        <div class="ic">🐋</div>
+        <div style="flex:1">
+          <div class="a"><span style="color:#3b2552;font-weight:700;font-size:13px" id="pushT">Orcagram · 🛍 shop</span><span>now</span></div>
+          <div class="b" id="pushB">❓ Stripe Checkout or Payment Element?</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <svg id="fx" class="abs" aria-hidden="true" viewBox="0 0 1280 720"><g id="trail"></g></svg>
+  <svg id="plane" class="abs" aria-hidden="true" viewBox="-24 -24 48 48">
+    <g transform="rotate(0)"><path d="M-18 -2 L20 -14 L10 18 L2 8 L-4 16 L-5 5 L14 -9 L-10 4 Z" fill="#fff" stroke="#ec4899" stroke-width="2.4" stroke-linejoin="round"/></g>
+  </svg>
+  <div id="ripple" class="abs"></div>
+  <div id="finger" class="abs"></div>
+
+  <div id="caption" class="abs"></div>
+
+  <div id="outro" class="abs">
+    <div class="e">🐋🎀</div>
+    <div class="big">Orcagram</div>
+    <div class="s">your Orca agents, in your pocket 💌</div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id)
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x))
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2 }
+const back = (x) => { x = clamp(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2 }
+const prog = (t, t0, d) => clamp((t - t0) / d)
+const DUR = 19
+
+// ---------- terminal scripts ----------
+const A = [
+  [0.0, 'user', '› Add Stripe payments to checkout'],
+  [0.5, '', '● Reading src/checkout.ts'],
+  [1.1, '', '● Two ways to do it — need a decision'],
+  [1.8, 'tool', '⏺ ask_user("Checkout or Payment Element?")'],
+  [8.0, 'ret', '↩ answer: "Checkout"'],
+  [8.6, '', '● Wiring Stripe Checkout…'],
+  [9.3, 'ok', '✓ 24 tests passing'],
+]
+const B = [
+  [0.0, 'user', '› Deploy the blog'],
+  [0.4, '', '● Building 312 pages…'],
+  [10.2, 'ok', '✓ Deployed v2.4.0 · all checks green'],
+  [10.7, 'tool', '⏺ orcagram notify --type success'],
+  [16.0, 'user', '› (Telegram reply) Great, now regenerate…', 0.7],
+  [16.9, '', '● Regenerating sitemap.xml…'],
+]
+function renderTerm(el, lines, t) {
+  let html = ''
+  let typing = false
+  for (const [t0, cls, text, typeDur] of lines) {
+    if (t < t0) break
+    let shown = text
+    if (typeDur) { const n = Math.floor(text.length * prog(t, t0, typeDur)); shown = text.slice(0, n); typing = n < text.length }
+    const a = clamp((t - t0) / 0.18)
+    html += `<div class="ln ${cls}" style="opacity:${typeDur ? 1 : a}">${shown.replace(/</g, '&lt;')}${typing ? '<span class="caret"></span>' : ''}</div>`
+  }
+  el.innerHTML = html
+}
+function status(el, label, color, bg) { el.textContent = label; el.style.color = color; el.style.background = bg }
+
+// ---------- captions ----------
+const CAPS = [
+  [0.0, 4.6, '1', 'An agent in Orca needs your decision', 'it calls ask_user — no need to watch the terminal'],
+  [4.6, 7.8, '2', 'You answer from your phone', 'one tap on a button in the project’s topic'],
+  [7.8, 10.0, '3', 'The answer lands in the exact terminal', 'and the agent keeps going'],
+  [10.0, 12.9, '4', 'Agents tell you when they’re done', 'one topic per project, no noise'],
+  [12.9, 17.6, '5', 'Reply to a message → that exact agent', 'typed into its terminal, even with many agents around'],
+]
+function renderCaption(t) {
+  let html = ''
+  for (const [a, b, n, title, sub] of CAPS) {
+    if (t < a || t > b) continue
+    const inp = ease(prog(t, a + 0.05, 0.35)), out = ease(prog(t, b - 0.3, 0.3))
+    const o = inp * (1 - out), y = (1 - inp) * 18 - out * 18
+    html += `<div class="cap" style="opacity:${o};transform:translateY(${y}px)"><div class="n">${n}</div><div class="tx">${title}<small>${sub}</small></div></div>`
+  }
+  $('caption').innerHTML = html
+}
+
+// ---------- flights ----------
+const P = {
+  A: [742, 214], B: [742, 424], phone: [900, 420],
+}
+const FLIGHTS = [
+  [2.1, 1.2, P.A, P.phone],
+  [6.7, 1.2, P.phone, P.A],
+  [10.9, 1.1, P.B, P.phone],
+  [14.9, 1.1, P.phone, P.B],
+]
+function bez(p0, p1, p2, u) {
+  const v = 1 - u
+  return [v * v * p0[0] + 2 * v * u * p1[0] + u * u * p2[0], v * v * p0[1] + 2 * v * u * p1[1] + u * u * p2[1]]
+}
+function renderFlights(t) {
+  let trail = ''
+  let plane = null
+  for (const [t0, d, from, to] of FLIGHTS) {
+    if (t < t0 || t > t0 + d + 0.7) continue
+    const ctrl = [(from[0] + to[0]) / 2, Math.min(from[1], to[1]) - 170]
+    const u = ease(prog(t, t0, d))
+    const fade = 1 - prog(t, t0 + d, 0.6)
+    for (let i = 1; i < 26; i++) {
+      const s = i / 26
+      if (s > u) break
+      const [x, y] = bez(from, ctrl, to, s)
+      trail += `<circle cx="${x}" cy="${y}" r="3" fill="${i % 2 ? '#f472b6' : '#c084fc'}" opacity="${0.75 * fade}"/>`
+    }
+    if (t <= t0 + d) {
+      const [x, y] = bez(from, ctrl, to, u)
+      const [x2, y2] = bez(from, ctrl, to, Math.min(1, u + 0.02))
+      const ang = Math.atan2(y2 - y, x2 - x) * 180 / Math.PI
+      const sc = 0.8 + 0.5 * Math.sin(Math.PI * u)
+      plane = { x, y, ang, sc, o: clamp(u * 8) * clamp((1 - u) * 8) }
+    }
+  }
+  $('trail').innerHTML = trail
+  const pl = $('plane')
+  if (plane) {
+    pl.style.display = 'block'
+    pl.style.left = plane.x + 'px'; pl.style.top = plane.y + 'px'
+    pl.style.opacity = plane.o
+    pl.style.transform = `rotate(${plane.ang + 14}deg) scale(${plane.sc})`
+  } else pl.style.display = 'none'
+}
+
+// ---------- phone ----------
+function pop(el, t, t0, d = 0.45) {
+  const p = prog(t, t0, d)
+  el.style.opacity = clamp(p * 3)
+  el.style.transform = `scale(${0.6 + 0.4 * back(p)})`
+  el.style.display = t < t0 ? 'none' : ''
+}
+function renderPhone(t) {
+  // push banners
+  const push = $('push')
+  const pushes = [[3.25, 1.4, 'Orcagram · 🛍 shop', '❓ Stripe Checkout or Payment Element?'], [11.9, 1.3, 'Orcagram · 📄 blog', '✅ Done — Blog deployed']]
+  let shown = false
+  for (const [t0, d, title, body] of pushes) {
+    if (t < t0 || t > t0 + d + 0.5) continue
+    const i = back(prog(t, t0, 0.45)), o = ease(prog(t, t0 + d, 0.4))
+    push.style.transform = `translateY(${(1 - i) * -120 - o * 120}px)`
+    push.style.opacity = 1 - o
+    $('pushT').textContent = title; $('pushB').textContent = body
+    shown = true
+  }
+  push.style.display = shown ? '' : 'none'
+
+  // topic switch at 12.4
+  const sw = ease(prog(t, 12.3, 0.5))
+  $('chatA').style.opacity = 1 - sw; $('chatA').style.transform = `translateX(${-sw * 40}px)`
+  $('chatB').style.opacity = sw; $('chatB').style.transform = `translateX(${(1 - sw) * 40}px)`
+  $('topicA').style.opacity = 1 - sw; $('topicB').style.opacity = sw
+
+  pop($('qmsg'), t, 3.75)
+  pop($('qbtns'), t, 3.95)
+  pop($('ansmsg'), t, 6.3)
+  const pressed = t >= 5.85
+  const b = $('btnCheckout')
+  b.style.background = pressed ? 'linear-gradient(135deg,#f472b6,#c084fc)' : ''
+  b.style.color = pressed ? '#fff' : ''
+  b.textContent = pressed ? '✓ Checkout' : 'Checkout'
+
+  pop($('donemsg'), t, 12.55)
+  pop($('mymsg'), t, 14.75)
+
+  // reply bar + typing
+  const rb = $('replybar')
+  const rbIn = ease(prog(t, 13.1, 0.35)), rbOut = t >= 14.7 ? 1 : 0
+  rb.style.display = t >= 13.1 && !rbOut ? '' : 'none'
+  rb.style.transform = `translateY(${(1 - rbIn) * 44}px)`
+  const msg = 'Great, now regenerate the sitemap 💅'
+  const f = $('field')
+  if (t >= 13.4 && t < 14.7) {
+    const chars = Array.from(msg)
+    const n = Math.floor(chars.length * prog(t, 13.4, 1.1))
+    f.textContent = chars.slice(0, n).join('') + (Math.floor(t * 4) % 2 ? '|' : ' ')
+    f.classList.remove('ph')
+  } else { f.textContent = 'Message'; f.classList.add('ph') }
+  $('chatB').style.bottom = (t >= 13.1 && t < 14.7 ? 64 + 44 * rbIn : 64) + 'px'
+}
+
+// ---------- finger ----------
+function renderFinger(t) {
+  const fg = $('finger'), rp = $('ripple')
+  const btn = $('btnCheckout').getBoundingClientRect()
+  const target = [btn.left + btn.width / 2, btn.top + btn.height / 2]
+  const start = [1150, 690]
+  const sendBtn = [1172, 662]
+  let pos = null, sc = 1, o = 0
+  if (t >= 4.9 && t < 6.8) {
+    const u = ease(prog(t, 4.9, 0.85))
+    pos = [start[0] + (target[0] - start[0]) * u, start[1] + (target[1] - start[1]) * u]
+    o = clamp((t - 4.9) * 4) * (1 - prog(t, 6.4, 0.4))
+    sc = t > 5.75 && t < 5.95 ? 0.8 : 1
+  }
+  if (t >= 14.2 && t < 15.3) {
+    const u = ease(prog(t, 14.2, 0.4))
+    pos = [start[0] + (sendBtn[0] - start[0]) * u, start[1] + (sendBtn[1] - start[1]) * u]
+    o = clamp((t - 14.2) * 4) * (1 - prog(t, 14.95, 0.35))
+    sc = t > 14.62 && t < 14.78 ? 0.8 : 1
+  }
+  if (pos) { fg.style.display = 'block'; fg.style.left = pos[0] + 'px'; fg.style.top = pos[1] + 'px'; fg.style.opacity = o; fg.style.transform = `scale(${sc})` }
+  else fg.style.display = 'none'
+  const taps = [[5.85, target], [14.7, sendBtn]]
+  rp.style.display = 'none'
+  for (const [t0, p] of taps) {
+    if (t >= t0 && t < t0 + 0.6) {
+      const u = prog(t, t0, 0.6)
+      rp.style.display = 'block'; rp.style.left = p[0] + 'px'; rp.style.top = p[1] + 'px'
+      rp.style.transform = `scale(${1 + u * 1.6})`; rp.style.opacity = 1 - u
+    }
+  }
+}
+
+function render(t) {
+  renderTerm($('bodyA'), A, t)
+  renderTerm($('bodyB'), B, t)
+  if (t < 1.8) status($('stA'), '🟢 working', '#86efac', 'rgba(134,239,172,.12)')
+  else if (t < 8.0) status($('stA'), '🟡 waiting for you', '#fde68a', 'rgba(253,230,138,.14)')
+  else status($('stA'), '🟢 working', '#86efac', 'rgba(134,239,172,.12)')
+  if (t < 10.2) status($('stB'), '🟢 working', '#86efac', 'rgba(134,239,172,.12)')
+  else if (t < 16.0) status($('stB'), '⚪ done', '#e9d5ff', 'rgba(233,213,255,.12)')
+  else status($('stB'), '🟢 working', '#86efac', 'rgba(134,239,172,.12)')
+  renderPhone(t)
+  renderFlights(t)
+  renderFinger(t)
+  renderCaption(t)
+  const oi = ease(prog(t, 17.6, 0.5)), oo = ease(prog(t, DUR - 0.35, 0.35))
+  $('outro').style.opacity = oi * (1 - oo)
+  $('outro').style.display = oi > 0 ? 'flex' : 'none'
+  $('outro').style.transform = `scale(${0.96 + 0.04 * oi})`
+}
+window.render = render
+window.DUR = DUR
+render(0)
+</script>
+</body>
+</html>

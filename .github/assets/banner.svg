@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title desc">
+  <title id="title">Orcagram</title>
+  <desc id="desc">Telegram for the AI coding agents you run in Orca</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe4f1"/>
+      <stop offset="0.55" stop-color="#f3e8ff"/>
+      <stop offset="1" stop-color="#e0f2fe"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ec4899"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="orca" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b3a78"/>
+      <stop offset="1" stop-color="#3b2552"/>
+    </linearGradient>
+    <path id="sparkle" d="M0 -12 Q2.4 -2.4 12 0 Q2.4 2.4 0 12 Q-2.4 2.4 -12 0 Q-2.4 -2.4 0 -12 Z"/>
+    <path id="heart" d="M0 4 C-7 -4 -15 4 0 15 C15 4 7 -4 0 4 Z"/>
+  </defs>
+
+  <rect width="1280" height="320" rx="28" fill="url(#bg)"/>
+
+  <!-- soft bubbles -->
+  <g fill="#ffffff">
+    <circle cx="1180" cy="70" r="90" opacity="0.35"/>
+    <circle cx="1090" cy="270" r="60" opacity="0.3"/>
+    <circle cx="70" cy="290" r="70" opacity="0.35"/>
+    <circle cx="330" cy="30" r="40" opacity="0.3"/>
+  </g>
+
+  <!-- waves -->
+  <g fill="none" stroke="#f9a8d4" stroke-width="2" opacity="0.5">
+    <path d="M0 292 C 160 270, 320 312, 480 292 S 800 270, 960 292 S 1180 312, 1280 292"/>
+  </g>
+  <g fill="none" stroke="#c4b5fd" stroke-width="2" opacity="0.45">
+    <path d="M0 306 C 160 286, 320 326, 480 306 S 800 286, 960 306 S 1180 326, 1280 306"/>
+  </g>
+
+  <!-- cute orca with a bow -->
+  <g transform="translate(46 70)">
+    <!-- tail -->
+    <path d="M196 98 L232 72 C239 68 246 74 242 81 L226 106 L244 131 C248 138 241 144 234 139 L198 116 Z" fill="url(#orca)"/>
+    <!-- dorsal fin -->
+    <path d="M100 50 C104 26 114 10 128 2 C127 22 132 40 146 52 Z" fill="url(#orca)"/>
+    <!-- body -->
+    <path d="M14 112 C14 64 66 42 124 46 C170 49 204 76 206 106 C208 140 166 166 108 166 C50 166 14 148 14 112 Z" fill="url(#orca)"/>
+    <!-- belly -->
+    <path d="M26 128 C48 156 112 164 166 146 C128 142 76 142 26 128 Z" fill="#ffffff"/>
+    <!-- eye patch -->
+    <ellipse cx="82" cy="88" rx="20" ry="10" transform="rotate(-12 82 88)" fill="#ffffff"/>
+    <!-- happy closed eye -->
+    <path d="M50 100 Q57 92 64 100" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+    <!-- blush -->
+    <ellipse cx="44" cy="116" rx="10" ry="6" fill="#f472b6" opacity="0.85"/>
+    <!-- smile -->
+    <path d="M24 120 Q32 128 40 124" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+    <!-- flipper -->
+    <path d="M96 148 C100 170 88 184 76 184 C78 170 80 158 86 146 Z" fill="#3b2552"/>
+    <!-- bow -->
+    <g transform="translate(150 44) rotate(18)">
+      <path d="M0 0 L-22 -14 C-28 -17 -32 -10 -30 -2 L-28 12 C-27 18 -20 19 -16 15 Z" fill="#f472b6"/>
+      <path d="M0 0 L22 -14 C28 -17 32 -10 30 -2 L28 12 C27 18 20 19 16 15 Z" fill="#f472b6"/>
+      <circle r="7" fill="#ec4899"/>
+      <circle cx="-2" cy="-2" r="2.5" fill="#ffffff" opacity="0.7"/>
+    </g>
+  </g>
+
+  <!-- paper plane with a dotted trail -->
+  <path d="M300 92 C 290 60, 250 50, 236 66" fill="none" stroke="#f472b6" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 9"/>
+  <g transform="translate(296 66) rotate(-8)">
+    <path d="M0 22 L46 0 L36 44 L24 32 L16 42 L15 29 L38 8 L10 26 Z" fill="#ffffff" stroke="#ec4899" stroke-width="2.5" stroke-linejoin="round"/>
+  </g>
+
+  <!-- sparkles and hearts -->
+  <g fill="#f9a8d4">
+    <use href="#sparkle" transform="translate(370 60) scale(1)"/>
+    <use href="#sparkle" transform="translate(1040 92) scale(1.3)"/>
+    <use href="#sparkle" transform="translate(1200 210) scale(0.8)"/>
+  </g>
+  <g fill="#c4b5fd">
+    <use href="#sparkle" transform="translate(30 50) scale(0.8)"/>
+    <use href="#sparkle" transform="translate(1130 160) scale(0.7)"/>
+  </g>
+  <g fill="#f472b6">
+    <use href="#heart" transform="translate(992 168) scale(1.1)"/>
+    <use href="#heart" transform="translate(1235 120) scale(0.8)"/>
+  </g>
+
+  <!-- text -->
+  <text x="372" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="88" font-weight="800" letter-spacing="-1" fill="url(#ink)">Orcagram</text>
+  <text x="375" y="210" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="29" fill="#86507a">Telegram for the AI coding agents you run in Orca</text>
+
+  <g font-family="ui-rounded, 'SF Pro Rounded', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="600" fill="#9d3a7c" text-anchor="middle">
+    <rect x="375" y="234" width="210" height="38" rx="19" fill="#ffffff" fill-opacity="0.8" stroke="#f9a8d4" stroke-width="2"/>
+    <text x="480" y="259">🧵 topic per project</text>
+    <rect x="597" y="234" width="230" height="38" rx="19" fill="#ffffff" fill-opacity="0.8" stroke="#d8b4fe" stroke-width="2"/>
+    <text x="712" y="259">💌 reply → exact agent</text>
+    <rect x="839" y="234" width="190" height="38" rx="19" fill="#ffffff" fill-opacity="0.8" stroke="#bae6fd" stroke-width="2"/>
+    <text x="934" y="259">✨ ask_user · MCP</text>
+  </g>
+</svg>

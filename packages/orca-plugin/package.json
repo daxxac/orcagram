@@ -1,0 +1,19 @@
+{
+  "name": "@orcagram/orca-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orca plugin for Orcagram: pushes agent status to the daemon and resumes ended sessions",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/bridge.ts",
+    "./home": "./src/home.ts",
+    "./build": "./build.mjs"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@orcagram/shared": "workspace:*"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@orcagram/orca-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orca agent host for Orcagram: projects, sessions, verified delivery through the Orca CLI, plugin bridge",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@orcagram/core": "workspace:*",
+    "@orcagram/shared": "workspace:*"
+  }
+}

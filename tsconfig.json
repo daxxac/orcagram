@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "packages/shared",
+    "packages/core",
+    "packages/telegram-adapter",
+    "packages/orca-adapter",
+    "packages/daemon",
+    "packages/cli",
+    "packages/mcp-server",
+    "packages/orca-plugin",
+    "vitest.config.ts"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

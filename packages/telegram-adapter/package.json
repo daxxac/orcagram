@@ -1,0 +1,18 @@
+{
+  "name": "@orcagram/telegram-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram Bot API adapter for Orcagram: forum topics, rendering, long polling, diagnostics",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@grammyjs/auto-retry": "^2.0.2",
+    "@orcagram/core": "workspace:*",
+    "@orcagram/shared": "workspace:*",
+    "grammy": "^1.48.0",
+    "marked": "^18.4.2"
+  }
+}
