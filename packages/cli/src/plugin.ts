@@ -41,6 +41,21 @@ export async function writePluginFolder(paths: OrcagramPaths): Promise<{ dir: st
   return { dir, changed }
 }
 
+/** The key Orca gives the plugin installed from Orcagram's folder (`local` is any folder's publisher). */
+export const LOCAL_PLUGIN_KEY = 'local.orcagram'
+
+/**
+ * Orcagram plugins Orca has from anywhere but a folder: its plugin catalog or a Git URL
+ * (`daxxac.orcagram`). Each runs its own bridge to the daemon, so one is all an Orca needs.
+ */
+export async function otherOrcagramPlugins(orcaBin: string): Promise<string[]> {
+  const cli = new OrcaCli({ bin: orcaBin, timeoutMs: 30_000 })
+  const r = await cli.run<{ plugins?: Array<{ pluginKey?: string }> }>(['plugin', 'list'])
+  return (r.plugins ?? [])
+    .map((p) => p.pluginKey ?? '')
+    .filter((key) => key !== LOCAL_PLUGIN_KEY && key.split('.').at(-1) === 'orcagram')
+}
+
 export interface ApprovalRequest {
   pluginKey: string
   version: string
@@ -72,7 +87,7 @@ export async function installPlugin(orcaBin: string, dir: string, approve?: stri
       dir,
       ...(approve ? [`--approve=${approve}`] : []),
     ])
-    return { status: 'installed', pluginKey: r.pluginKey ?? r.plugin?.pluginKey ?? 'local.orcagram' }
+    return { status: 'installed', pluginKey: r.pluginKey ?? r.plugin?.pluginKey ?? LOCAL_PLUGIN_KEY }
   } catch (e) {
     if (e instanceof OrcaCliError && (e.code === 'approval_required' || e.code === 'approval_stale')) {
       const data = (e.data ?? {}) as ApprovalData
@@ -80,7 +95,7 @@ export async function installPlugin(orcaBin: string, dir: string, approve?: stri
       return {
         status: 'approval',
         request: {
-          pluginKey: data.pluginKey ?? 'local.orcagram',
+          pluginKey: data.pluginKey ?? LOCAL_PLUGIN_KEY,
           version: data.version ?? '?',
           fingerprint: data.approvalFingerprint,
           grants: [

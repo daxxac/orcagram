@@ -14,13 +14,18 @@ Requirements: macOS, Node.js 22.16+, pnpm 10 (pinned in `package.json`).
 
 Useful commands:
 
-| Command                   |                                             |
-| ------------------------- | ------------------------------------------- |
-| `pnpm orcagram <command>` | Run the CLI from sources (tsx)              |
-| `pnpm orcagram demo`      | Scripted tour with a fake Orca and Telegram |
-| `pnpm test:watch`         | Vitest in watch mode                        |
-| `pnpm format`             | Format with Biome                           |
-| `pnpm build`              | Bundle `packages/cli/dist/orcagram.mjs`     |
+| Command                   |                                                   |
+| ------------------------- | ------------------------------------------------- |
+| `pnpm orcagram <command>` | Run the CLI from sources (tsx)                    |
+| `pnpm orcagram demo`      | Scripted tour with a fake Orca and Telegram       |
+| `pnpm test:watch`         | Vitest in watch mode                              |
+| `pnpm format`             | Format with Biome                                 |
+| `pnpm build`              | Bundle `packages/cli/dist/orcagram.mjs`           |
+| `pnpm plugin:validate`    | Rebuild the Orca plugin and validate it with Orca |
+
+The Orca plugin's manifest is the repository's `orca-plugin.json`, so Orca can install a release straight from
+its tag; it runs the committed `packages/orca-plugin/release/worker.mjs`. After changing `packages/orca-plugin` (or
+what it imports), run `pnpm --filter @orcagram/orca-plugin build` and commit the worker: a test fails until you do.
 
 To try a change against a real bot without touching your installed copy, point `ORCAGRAM_HOME` at an empty directory
 and run `pnpm orcagram init --no-service`, then `pnpm orcagram daemon`.

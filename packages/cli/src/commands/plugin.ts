@@ -2,7 +2,7 @@ import { readConfigInput } from '@orcagram/daemon'
 import { resolveOrcaBin } from '@orcagram/orca-adapter'
 import type { Context } from '../context.js'
 import { daemonHealth } from '../context.js'
-import { installPlugin, writePluginFolder } from '../plugin.js'
+import { installPlugin, otherOrcagramPlugins, writePluginFolder } from '../plugin.js'
 import { c, confirm, interactive, out, printJson, step } from '../ui.js'
 
 /** The `orca` CLI Orcagram is configured to use (`host.orcaBin`), else the one found on this machine. */
@@ -22,6 +22,12 @@ const CONNECT_TIMEOUT_MS = 20_000
 export async function runPluginInstall(ctx: Context): Promise<void> {
   const orca = configuredOrcaBin(ctx)
   if (!orca) throw new Error('The Orca CLI was not found: install Orca, or set host.orcaBin in config.json')
+  const [installed] = await otherOrcagramPlugins(orca)
+  if (installed) {
+    // A second copy would run a second bridge to the same daemon.
+    step('ok', 'Orca plugin', `${installed} is already installed (from Orca's plugin catalog or Git)`)
+    return waitForBridge(ctx, installed)
+  }
   const { dir } = await writePluginFolder(ctx.paths)
   let outcome = await installPlugin(orca, dir)
   if (outcome.status === 'approval') {
@@ -49,7 +55,11 @@ export async function runPluginInstall(ctx: Context): Promise<void> {
       )
   }
   step('ok', 'Orca plugin installed', outcome.pluginKey)
+  return waitForBridge(ctx, outcome.pluginKey)
+}
 
+/** Reports whether the plugin `pluginKey` has reached the running daemon. */
+async function waitForBridge(ctx: Context, pluginKey: string): Promise<void> {
   if (!(await daemonHealth(ctx.client))) {
     step('skip', 'Bridge', 'Orcagram is not running; the plugin connects once it starts (`orcagram start`)')
     return
@@ -62,6 +72,6 @@ export async function runPluginInstall(ctx: Context): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, 1000))
   }
-  step('warn', 'Bridge', 'not connected yet: check `orca plugin logs local.orcagram`')
+  step('warn', 'Bridge', `not connected yet: check \`orca plugin logs ${pluginKey}\``)
   process.exitCode = 1
 }

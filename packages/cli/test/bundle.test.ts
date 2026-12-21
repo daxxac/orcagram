@@ -75,10 +75,16 @@ describe('bundled CLI', () => {
     // A stand-in for `orca` that records its argv and asks for approval.
     const fake = path.join(dir, 'fake-orca')
     const calls = path.join(dir, 'orca-calls.log')
+    const catalogInstalled = path.join(dir, 'catalog-installed')
     fs.writeFileSync(
       fake,
       `#!/bin/sh
 echo "$*" >> '${calls}'
+if [ "$1 $2" = "plugin list" ]; then
+  if [ -f '${catalogInstalled}' ]; then plugins='[{"pluginKey":"daxxac.orcagram"}]'; else plugins='[]'; fi
+  echo "{\\"ok\\":true,\\"result\\":{\\"plugins\\":$plugins}}"
+  exit 0
+fi
 echo '{"ok":false,"error":{"code":"approval_required","message":"needs approval","data":{"pluginKey":"local.orcagram","version":"0.1.0","approvalFingerprint":"ap1-test","grants":{"executionDescription":"Runs its own code","capabilities":[{"description":"Start and resume agents"}]}}}}'
 exit 3
 `,
@@ -109,6 +115,14 @@ exit 3
       expect(JSON.parse(fs.readFileSync(path.join(pluginDir, 'orcagram-home.json'), 'utf8'))).toEqual({
         home,
       })
+
+      // The plugin from Orca's catalog is enough: no second copy, no second bridge.
+      fs.writeFileSync(catalogInstalled, '')
+      const before = fs.readFileSync(calls, 'utf8')
+      const catalog = cli(['plugin', 'install'])
+      expect(catalog.status).toBe(0)
+      expect(catalog.stdout).toContain('daxxac.orcagram is already installed')
+      expect(fs.readFileSync(calls, 'utf8').slice(before.length)).not.toContain('plugin install')
     } finally {
       fs.rmSync(path.join(home, 'config.json'))
     }
