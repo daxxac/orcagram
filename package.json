@@ -17,6 +17,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "plugin:catalog": "node packages/orca-plugin/catalog.mjs",
     "plugin:validate": "pnpm --filter @orcagram/orca-plugin run build && orca plugin validate packages/orca-plugin --json && orca plugin validate packages/orca-plugin/dist --json"
   },
   "devDependencies": {

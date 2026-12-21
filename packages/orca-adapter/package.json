@@ -1,6 +1,6 @@
 {
   "name": "@orcagram/orca-adapter",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Orca agent host for Orcagram: projects, sessions, verified delivery through the Orca CLI, plugin bridge",

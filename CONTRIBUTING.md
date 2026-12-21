@@ -27,6 +27,10 @@ The Orca plugin is the folder `packages/orca-plugin` as Orca's catalog installs 
 `orca-plugin.json` runs the committed `release/worker.mjs`. After changing `packages/orca-plugin` (or what it imports),
 run `pnpm --filter @orcagram/orca-plugin build` and commit the worker: a test fails until you do.
 
+To release: raise the version in every `package.json`, `packages/shared/src/version.ts` and
+`packages/orca-plugin/orca-plugin.json`, update `CHANGELOG.md` and commit; then run `pnpm plugin:catalog` (it records
+that commit in `orca-catalog.json` as Orca computes it), commit the catalog, tag that commit `vX.Y.Z` and push the tag.
+
 To try a change against a real bot without touching your installed copy, point `ORCAGRAM_HOME` at an empty directory
 and run `pnpm orcagram init --no-service`, then `pnpm orcagram daemon`.
 

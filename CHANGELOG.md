@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3]
+
+- The repository's `orca-catalog.json` lists the Orca plugin in its folder, the way Orca's community catalog finds a
+  plugin that is not at the repository root (`pnpm plugin:catalog` records each release).
+
 ## [0.1.2]
 
 - The Orca plugin is the folder `packages/orca-plugin` with its own icon and cover, so Orca installs about 0.8 MB of

@@ -1,6 +1,6 @@
 {
   "name": "@orcagram/telegram-adapter",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Telegram Bot API adapter for Orcagram: forum topics, rendering, long polling, diagnostics",
