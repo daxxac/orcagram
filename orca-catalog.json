@@ -13,8 +13,62 @@
         "path": "packages/orca-plugin"
       },
       "description": "Telegram for the AI agents you run in Orca. Needs Orcagram running on this Mac (github.com/daxxac/orcagram): agent status reaches Telegram at once, and ended sessions resume from Telegram.",
-      "categories": ["integrations", "commands"],
+      "categories": [
+        "integrations",
+        "commands"
+      ],
       "releases": [
+        {
+          "version": "0.1.3",
+          "commit": "fdf03aa53620e49110d041faeb8176fa9d61ae20",
+          "contentHash": "0878aa591b6537dfa25f58fe8f086e1261d865c877c4303117c8b9155f9cf057",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.259",
+          "name": "Orcagram",
+          "contributes": [
+            {
+              "kind": "commands",
+              "name": "Orcagram: Connection status"
+            },
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.created"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.removed"
+            },
+            {
+              "kind": "statusBarItems",
+              "name": "Orcagram"
+            }
+          ],
+          "capabilities": [
+            "agent:read",
+            "agent:launch",
+            "workspace:read"
+          ],
+          "images": {
+            "icon": {
+              "path": "packages/orca-plugin/assets/icon.png",
+              "alt": "Orcagram",
+              "sha256": "f09195ed61296e5eedc831bc72682af741785e1d0858f8539274494b8e47c50c",
+              "width": 256,
+              "height": 256
+            },
+            "cover": {
+              "path": "packages/orca-plugin/assets/cover.png",
+              "alt": "A cute orca with a pink bow sends a paper plane: Orcagram, Telegram for the AI coding agents you run in Orca.",
+              "sha256": "8ca182c0938d8d4bed1673d8d8af052ba724c7216173beb1c242e039a28a0473",
+              "width": 1600,
+              "height": 1000
+            }
+          }
+        },
         {
           "version": "0.1.2",
           "commit": "0d511e0234388a0a09fe888f8972b5009849f1db",
@@ -44,7 +98,11 @@
               "name": "Orcagram"
             }
           ],
-          "capabilities": ["agent:read", "agent:launch", "workspace:read"],
+          "capabilities": [
+            "agent:read",
+            "agent:launch",
+            "workspace:read"
+          ],
           "images": {
             "icon": {
               "path": "packages/orca-plugin/assets/icon.png",
