@@ -12,8 +12,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [0.1.1]
 
-- The Orca plugin installs straight from this repository (`orca plugin install daxxac/orcagram`) and is submitted to
-  Orca's plugin catalog; `orcagram plugin install` leaves such a copy in place.
+- The Orca plugin is submitted to Orca's plugin catalog; `orcagram plugin install` leaves a catalog copy in place.
 - Smaller downloads: the Orca plugin's worker shrinks from 760 KB to 224 KB and the CLI bundle from 3.6 MB to 2.5 MB.
 - Node.js 22 no longer prints an `ExperimentalWarning` about SQLite with every command.
 - `orcagram start` and `restart` wait until the service has loaded its settings instead of reporting "not configured".

@@ -150,9 +150,8 @@ plugin may do (run its own code, read agent status and workspaces, resume agents
 approve at the terminal; Orcagram has no flag that approves for you. The plugin keeps no secrets and stores nothing: it
 talks to the daemon over the local socket. `/resume` works for conversations that ran while the plugin was running.
 
-The same plugin is in Orca's plugin catalog: **Settings → Plugins**, search _Orcagram_ (or
-`orca plugin install daxxac/orcagram`), with the same approval. Use either way, not both: `plugin install` sees a
-catalog copy and leaves it in place.
+The same plugin is in Orca's plugin catalog (**Settings → Plugins**, search _Orcagram_), with the same approval. Use
+either way, not both: `plugin install` sees a catalog copy and leaves it in place.
 
 ### 5. Check
 
