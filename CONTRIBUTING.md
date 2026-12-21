@@ -23,9 +23,9 @@ Useful commands:
 | `pnpm build`              | Bundle `packages/cli/dist/orcagram.mjs`           |
 | `pnpm plugin:validate`    | Rebuild the Orca plugin and validate it with Orca |
 
-The Orca plugin's manifest is the repository's `orca-plugin.json`, so Orca can install a release straight from
-its tag; it runs the committed `packages/orca-plugin/release/worker.mjs`. After changing `packages/orca-plugin` (or
-what it imports), run `pnpm --filter @orcagram/orca-plugin build` and commit the worker: a test fails until you do.
+The Orca plugin is the folder `packages/orca-plugin` as Orca's catalog installs it (`source.path`): its
+`orca-plugin.json` runs the committed `release/worker.mjs`. After changing `packages/orca-plugin` (or what it imports),
+run `pnpm --filter @orcagram/orca-plugin build` and commit the worker: a test fails until you do.
 
 To try a change against a real bot without touching your installed copy, point `ORCAGRAM_HOME` at an empty directory
 and run `pnpm orcagram init --no-service`, then `pnpm orcagram daemon`.

@@ -17,7 +17,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "plugin:validate": "pnpm --filter @orcagram/orca-plugin run build && orca plugin validate . --json && orca plugin validate packages/orca-plugin/dist --json"
+    "plugin:validate": "pnpm --filter @orcagram/orca-plugin run build && orca plugin validate packages/orca-plugin --json && orca plugin validate packages/orca-plugin/dist --json"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

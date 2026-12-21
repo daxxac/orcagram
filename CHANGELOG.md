@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2]
+
+- The Orca plugin is the folder `packages/orca-plugin` with its own icon and cover, so Orca installs about 0.8 MB of
+  plugin instead of the whole repository.
+
 ## [0.1.1]
 
 - The Orca plugin installs straight from this repository (`orca plugin install daxxac/orcagram`) and is submitted to

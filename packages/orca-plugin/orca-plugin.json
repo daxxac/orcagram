@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orcagram",
   "name": "Orcagram",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Telegram for the AI agents you run in Orca. Needs Orcagram running on this Mac (github.com/daxxac/orcagram): agent status reaches Telegram at once, and ended sessions resume from Telegram.",
   "author": {
     "name": "Dasha (daxxac)",
@@ -11,9 +11,9 @@
   "repository": "https://github.com/daxxac/orcagram",
   "homepage": "https://github.com/daxxac/orcagram#readme",
   "license": "MIT",
-  "icon": ".github/assets/orca-icon.png",
+  "icon": "assets/icon.png",
   "cover": {
-    "path": ".github/assets/orca-cover.png",
+    "path": "assets/cover.png",
     "alt": "A cute orca with a pink bow sends a paper plane: Orcagram, Telegram for the AI coding agents you run in Orca."
   },
   "engines": {
@@ -21,7 +21,7 @@
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
-  "main": "packages/orca-plugin/release/worker.mjs",
+  "main": "release/worker.mjs",
   "capabilities": [
     {
       "kind": "agent:read"

@@ -1,6 +1,6 @@
 {
   "name": "@orcagram/core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Orcagram core: routing, topics, notifications and queues — independent of Orca, Telegram and storage",
