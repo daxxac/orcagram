@@ -10,7 +10,7 @@ import {
   NOTIFICATION_TYPES,
   ORCAGRAM_VERSION,
 } from '@orcagram/shared'
-import { z } from 'zod'
+import * as z from 'zod'
 
 const INSTRUCTIONS = `Orcagram connects you to your human through their Telegram, on their phone.
 - notify_user when something they should know happens: a task finished, a failure you cannot fix,

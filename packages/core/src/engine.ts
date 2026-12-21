@@ -22,7 +22,7 @@ import {
   ProjectUpdateSchema,
   sleep,
 } from '@orcagram/shared'
-import type { z } from 'zod'
+import type * as z from 'zod'
 import { ActionRegistry } from './actions.js'
 import { CommandHandler } from './commands.js'
 import type { OrcagramConfig } from './config.js'

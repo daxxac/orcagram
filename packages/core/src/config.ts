@@ -1,5 +1,5 @@
 import { NotificationTypeSchema, ProjectModeSchema } from '@orcagram/shared'
-import { z } from 'zod'
+import * as z from 'zod'
 
 /**
  * `config.json` — user-editable settings. Secrets are never stored here: `telegram.tokenSecret`

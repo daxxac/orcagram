@@ -1,6 +1,6 @@
 {
   "name": "@orcagram/daemon",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "Orcagram daemon: SQLite store, local API, Telegram poller and Orca host wired around the core engine",

@@ -1,5 +1,5 @@
 /** Version of the Orcagram distribution (CLI, daemon, MCP server). */
-export const ORCAGRAM_VERSION = '0.1.0'
+export const ORCAGRAM_VERSION = '0.1.1'
 
 /**
  * Version of the local HTTP API spoken over the Unix socket / localhost port.

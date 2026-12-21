@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1]
+
+- The Orca plugin installs straight from this repository (`orca plugin install daxxac/orcagram`) and is submitted to
+  Orca's plugin catalog; `orcagram plugin install` leaves such a copy in place.
+- Smaller downloads: the Orca plugin's worker shrinks from 760 KB to 224 KB and the CLI bundle from 3.6 MB to 2.5 MB.
+- Node.js 22 no longer prints an `ExperimentalWarning` about SQLite with every command.
+- `orcagram start` and `restart` wait until the service has loaded its settings instead of reporting "not configured".
+
 ## [0.1.0]
 
 First public release.
@@ -17,7 +25,7 @@ First public release.
   `/mute`, `/unmute`, `/mirror`, `/sync`, `/dashboard`, `/bind`, `/help`.
 - Pinned live dashboard, voice messages (local Whisper or OpenAI-compatible API), files and photos both ways.
 - Orca plugin (`orcagram plugin install`, approved by you in Orca): `/resume` reopens ended agent conversations and
-  agent status reaches Telegram at once. Also in Orca's plugin catalog (`orca plugin install daxxac/orcagram`).
+  agent status reaches Telegram at once.
 - Outbound file policy: agents send files from their own project, temp folders and `files.allowedRoots` only;
   credential files are always refused.
 - Turn mirroring is opt-in (`relay.mirror`, `/mirror on`); finished history is pruned after `history.retentionDays`.

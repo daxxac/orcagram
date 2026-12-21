@@ -3,7 +3,7 @@
  * scripts). Transport: HTTP/1.1 over a Unix domain socket (permission-protected), or over
  * 127.0.0.1 with a bearer token. Every response is `{ ok: true, result }` or `{ ok: false, error }`.
  */
-import { z } from 'zod'
+import * as z from 'zod'
 
 export const NOTIFICATION_TYPES = [
   'success',

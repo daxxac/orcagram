@@ -1,6 +1,6 @@
 {
   "name": "@orcagram/mcp-server",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "MCP server for Orcagram: notify_user, ask_user, get_reply, send_file, send_screenshot, get_connection_status",
