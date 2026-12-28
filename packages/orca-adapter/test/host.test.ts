@@ -350,6 +350,26 @@ describe('OrcaAgentHost: projects and sessions', () => {
     expect(sessions.some((s) => s.sessionId === 's-codex')).toBe(false)
   })
 
+  it('follows a project whose id changed while its worktrees still name the old one', async () => {
+    world.projects[1] = {
+      id: 'github:acme/blog',
+      displayName: 'blog',
+      kind: 'git',
+      sourceRepoIds: ['r-blog'],
+    }
+    world.installed = [{ id: 'claude', name: 'Claude', default: true }]
+    save()
+    const h = host()
+    expect((await h.listProjects()).find((p) => p.id === 'github:acme/blog')).toMatchObject({
+      paths: ['/work/blog'],
+      repoIds: ['r-blog'],
+    })
+    const session = (await h.listSessions()).find((s) => s.sessionId === 's-blog')
+    expect(session?.projectId).toBe('github:acme/blog')
+    await h.launchAgent({ projectId: 'github:acme/blog', agentType: 'claude', prompt: 'hi' })
+    expect(calls().find((c) => c[1] === 'launch')).toContain('--worktree=id:r-blog::/work/blog')
+  })
+
   it('reloads the directory once for a worktree it does not know', async () => {
     const h = host()
     await h.listSessions()
@@ -639,6 +659,20 @@ describe('OrcaAgentHost: input and output', () => {
     save()
     ;[entry] = (await host().readTranscript('s-claude', 5)).entries
     expect(entry).toEqual({ role: 'assistant', text: huge.slice(0, 8000).trim(), clipped: true })
+  })
+
+  it('gives the final words alone for an agent whose record Orca cannot read', async () => {
+    world.fail = { 'agent read': { code: 'agent_no_transcript', message: 'nothing to read here' } }
+    world.agents[0] = { ...world.agents[0], lastAssistantMessage: ' Deployed. ' }
+    save()
+    expect(await host().readTranscript('s-claude', 5)).toEqual({
+      state: 'unknown',
+      entries: [{ role: 'assistant', text: 'Deployed.', clipped: false }],
+    })
+    expect(await host().readTranscript('s-codex', 5)).toEqual({ state: 'unknown', entries: [] })
+    world.fail = { 'agent read': { code: 'runtime_unavailable', message: 'down' } }
+    save()
+    await expect(host().readTranscript('s-claude', 5)).rejects.toThrow()
   })
 
   it('lists installed agents for the project workspace and launches in its main checkout', async () => {

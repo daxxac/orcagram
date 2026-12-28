@@ -38,6 +38,10 @@ export interface HostSession {
   workspaceName: string | null
   branch: string | null
   title: string | null
+  /**
+   * What the agent said last when a turn ended. It stands until the next turn ends, so new words
+   * mean a turn has ended, also while `state` stays `working` (see `SessionChanges.spoke`).
+   */
   lastAssistantMessage: string | null
   updatedAt: number
   terminal: TerminalRef | null

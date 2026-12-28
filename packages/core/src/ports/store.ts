@@ -7,13 +7,16 @@ import type { AgentState, Answer, NotificationType, Priority, ProjectMode, Reply
  */
 
 export interface StoredProject {
+  /** The host's id for the project. It can change: see `TopicService.upsertFromHost`. */
   id: string
+  /** The host's repositories in the project: they stay the same when its id changes. */
+  repoIds: string[]
   name: string
   /** Effective mode applied at the last sync. */
   mode: ProjectMode
   /** Mode chosen explicitly by the user (CLI, plugin, `/bind`); `null` = automatic. */
   userMode: ProjectMode | null
-  /** Emoji chosen by the user; `null` = automatic. */
+  /** Emoji chosen by the user, or kept when the project's id changed; `null` = automatic. */
   emoji: string | null
   removed: boolean
   hidden: boolean
@@ -191,6 +194,11 @@ export interface Store {
   getProjectByThread(threadId: number): StoredProject | null
   listProjects(): StoredProject[]
   saveProject(project: StoredProject): void
+  /**
+   * Gives a project a new id, everywhere it is recorded: the project itself, its sessions, message
+   * bindings, notifications, deliveries and buttons. Throws when `to` is a known project already.
+   */
+  changeProjectId(from: string, to: string): void
 
   // sessions
   getSession(sessionId: string): StoredSession | null

@@ -233,3 +233,50 @@ describe('after a session ended', () => {
     expect(h.store.getDelivery(delivery.id)?.status).toBe('cancelled')
   })
 })
+
+describe('new sessions while agents are live', () => {
+  it('/new takes its files along', async () => {
+    const h = createHarness()
+    await twoProjects(h)
+    await h.send(
+      h.messenger.userMessage({
+        threadId: h.threadOf('github:acme/blog'),
+        text: '/new build this screen',
+        attachments: [
+          { fileId: 'photo-1', kind: 'photo', name: 'screen.png', mime: 'image/png', size: 1000 },
+        ],
+      }),
+    )
+    const start = h.messenger.findButton((b) => b.text === '🚀 Claude Code')
+    await h.send(h.messenger.press(start.message, start.button))
+    expect(h.host.delivered).toHaveLength(0)
+    expect(h.host.launched).toHaveLength(1)
+    expect(h.host.launched[0]!.prompt).toMatch(
+      /^build this screen\n\nAttached files \(saved on this computer\):\n- .*screen\.png$/,
+    )
+  })
+
+  it('sends a voice message to a new session instead of the only live agent', async () => {
+    const transcriber = new HeldTranscriber('draw a new logo')
+    transcriber.release()
+    const h = createHarness({}, { transcriber })
+    await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    await h.send(h.messenger.userMessage({ threadId: thread, attachments: [voiceNote()] }))
+    const fresh = h.messenger.findButton((b) => b.text === '🚀 New session')
+    await h.send(h.messenger.press(fresh.message, fresh.button))
+    // The transcript stays; the bot asks which agent to start in a message of its own.
+    expect(fresh.message.markdown).toContain('draw a new logo')
+    const start = h.messenger.findButton((b) => b.text === '🚀 Codex')
+    expect(start.message.id).not.toBe(fresh.message.id)
+    await h.send(h.messenger.press(start.message, start.button))
+    expect(h.host.launched).toEqual([
+      {
+        projectId: 'github:acme/blog',
+        agentType: 'codex',
+        prompt: '(Telegram voice message, transcribed)\ndraw a new logo',
+      },
+    ])
+    expect(h.host.delivered).toHaveLength(0)
+  })
+})

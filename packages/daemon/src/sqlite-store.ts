@@ -106,6 +106,12 @@ const MIGRATIONS: string[] = [
   UPDATE deliveries SET updated_at = coalesce(json_extract(data, '$.updatedAt'), created_at);
   CREATE INDEX deliveries_status_updated ON deliveries(status, updated_at);
   `,
+  // 3: a project's repositories. Orca's id of a project without a remote names its only one; for
+  // the others the next sync fills them in.
+  `
+  UPDATE projects SET data = json_set(data, '$.repoIds',
+    CASE WHEN id LIKE 'repo:%' THEN json_array(substr(id, 6)) ELSE json_array() END);
+  `,
 ]
 
 const AUDIT_KEEP = 5000
@@ -192,6 +198,29 @@ export class SqliteStore implements Store {
       project.threadId,
       JSON.stringify(project),
     )
+  }
+
+  changeProjectId(from: string, to: string): void {
+    this.transaction(() => {
+      this.run("UPDATE projects SET id = ?, data = json_set(data, '$.id', ?) WHERE id = ?", to, to, from)
+      for (const table of ['sessions', 'deliveries'])
+        this.run(
+          `UPDATE ${table} SET project_id = ?, data = json_set(data, '$.projectId', ?) WHERE project_id = ?`,
+          to,
+          to,
+          from,
+        )
+      for (const [table, field] of [
+        ['bindings', '$.projectId'],
+        ['notifications', '$.projectId'],
+        ['actions', '$.payload.projectId'],
+      ] as const)
+        this.run(
+          `UPDATE ${table} SET data = json_set(data, '${field}', ?) WHERE json_extract(data, '${field}') = ?`,
+          to,
+          from,
+        )
+    })
   }
 
   // sessions ---------------------------------------------------------------------------------

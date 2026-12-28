@@ -91,6 +91,8 @@ export interface TopicServiceDeps {
   clock: Clock
   /** Aborted when the engine stops: no topic is created or renamed after that. */
   signal: AbortSignal
+  /** The host gave a project a new id: whoever keeps settings by project id moves them over. */
+  onProjectIdChanged: (from: string, to: string) => void
 }
 
 export class TopicService {
@@ -172,15 +174,65 @@ export class TopicService {
     return this.duplicateNames(this.deps.store.listProjects()).has(name.trim().toLowerCase())
   }
 
-  /** Records a project the host reported (without touching Telegram). */
-  upsertFromHost(hp: HostProject): StoredProject {
+  /**
+   * The stored project that `hp`, an id not seen before, continues. A host may give a project a new
+   * id while it stays the same project: Orca's `repo:<uuid>` turns into `github:owner/repo` once the
+   * repository gets a remote, and changes again with the remote. It is the same project when the
+   * host no longer reports the old id and a repository, or a checkout on disk, is in both.
+   */
+  private predecessorOf(hp: HostProject, reported: ReadonlySet<string>): StoredProject | null {
+    const shares = (a: readonly string[], b: readonly string[]) => a.some((x) => b.includes(x))
+    const candidates = this.deps.store
+      .listProjects()
+      .filter((p) => !reported.has(p.id) && (shares(p.repoIds, hp.repoIds) || shares(p.paths, hp.paths)))
+    // Several repositories can end up in one project: it goes on in the topic used last.
+    candidates.sort(
+      (a, b) =>
+        Number(b.threadId !== null) - Number(a.threadId !== null) ||
+        Number(a.removed) - Number(b.removed) ||
+        b.lastSeenAt - a.lastSeenAt,
+    )
+    return candidates[0] ?? null
+  }
+
+  /** Moves a project, its topic and everything recorded about it to the id the host uses now. */
+  private changeId(project: StoredProject, hp: HostProject): void {
+    const { store, clock, logger } = this.deps
+    const details = { from: project.id, to: hp.id, threadId: project.threadId }
+    const emoji = this.resolveEmoji(project.id, project.name, project)
+    const next = this.resolveEmoji(hp.id, hp.name, project)
+    store.transaction(() => {
+      store.changeProjectId(project.id, hp.id)
+      // An emoji picked by the id would change with it: the topic keeps the one it is known by.
+      if (next !== emoji && next === pickEmoji(hp.id, hp.name))
+        store.saveProject({ ...project, id: hp.id, emoji })
+      this.deps.onProjectIdChanged(project.id, hp.id)
+      store.audit({ at: clock.now(), event: 'project.id_changed', details })
+    })
+    logger.info('the host gave a project a new id; it keeps its topic', details)
+  }
+
+  /**
+   * Records a project the host reported (without touching Telegram), one of those it reports now
+   * (`reported`: their ids). A project the host renamed to a new id stays the project it was.
+   */
+  async upsertFromHost(hp: HostProject, reported: ReadonlySet<string>): Promise<StoredProject> {
     const { store, clock } = this.deps
+    const predecessor = store.getProject(hp.id) ? null : this.predecessorOf(hp, reported)
+    if (predecessor) {
+      // Behind a topic being created for the old id, so that topic moves along.
+      await this.creating.run(predecessor.id, async () => {
+        const current = store.getProject(predecessor.id)
+        if (current && !store.getProject(hp.id)) this.changeId(current, hp)
+      })
+    }
     const now = clock.now()
     const stored = store.getProject(hp.id)
     const project: StoredProject = stored
       ? {
           ...stored,
           name: hp.name,
+          repoIds: hp.repoIds,
           paths: hp.paths,
           hidden: hp.hidden ?? stored.hidden,
           removed: false,
@@ -188,6 +240,7 @@ export class TopicService {
         }
       : {
           id: hp.id,
+          repoIds: hp.repoIds,
           name: hp.name,
           mode: 'topic',
           userMode: null,
@@ -317,13 +370,12 @@ export class TopicService {
     }
     const hostProjects = await host.listProjects()
     report.projectsSeen = hostProjects.length
-    const seen = new Set<string>()
+    const seen = new Set(hostProjects.map((hp) => hp.id))
     const duplicates = this.duplicateNames(hostProjects)
 
     for (const hp of hostProjects) {
       if (this.deps.signal.aborted) return report
-      seen.add(hp.id)
-      const project = this.upsertFromHost(hp)
+      const project = await this.upsertFromHost(hp, seen)
       if (project.mode !== 'topic') {
         report.skipped.push({ project: project.name, reason: `mode ${project.mode}` })
         continue

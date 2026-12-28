@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- A project keeps its topic when Orca gives it a new id, as it does once a repository gets a GitHub remote or another
+  one. Orcagram used to take it for a new project: a second topic appeared, and no agent could be reached from it.
+- Answers no longer get lost when
+  - the agent ends its turn with a background command or a monitor still running (Orca goes on reporting it as working);
+    what it says when that work is done comes as a reply to the same message;
+  - the agent takes up its next turn, or another message arrives, before Orcagram looks;
+  - the transcript is a moment behind the end of the turn;
+  - a short message ("yes") is part of an earlier prompt;
+  - Orca cannot read the agent's transcript (Antigravity, Cursor): the final words Orca knows are posted.
+- _🚀 New session_ next to the live agents when the bot asks who gets a message, and under a voice message. `/new` with a
+  message starts a session with it and takes the attached files along.
+
 ## [0.1.3]
 
 - The repository's `orca-catalog.json` lists the Orca plugin in its folder, the way Orca's community catalog finds a

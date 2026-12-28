@@ -3,8 +3,8 @@ import { errorMessage, isOrcagramError, redactSecrets, sha256, truncate } from '
 import type { OrcagramConfig } from './config.js'
 import { mdEscape } from './format/markdown.js'
 import type { Strings } from './i18n.js'
-import type { Notifier, Posted } from './notifier.js'
-import type { AgentHost, TranscriptEntry } from './ports/agent-host.js'
+import type { Notifier } from './notifier.js'
+import type { AgentHost, Transcript, TranscriptEntry } from './ports/agent-host.js'
 import type { Store, StoredDelivery, StoredSession } from './ports/store.js'
 import type { Clock } from './ports/transcriber.js'
 
@@ -16,6 +16,8 @@ const PENDING_MS = 12 * 60 * 60 * 1000
 const PROMPT_QUOTE = 300
 /** Leading characters that identify a typed message in a transcript, however the agent stored the rest. */
 const MATCH_PREFIX = 120
+/** From this length on, a typed message is told by its words wherever they are in a prompt. */
+const MATCH_ANYWHERE = 24
 /**
  * Leading characters of an answer that, with the prompts, identify a turn. A host may give a long
  * answer cut in one read and whole in the next (Orca's transcripts carry the first 1200 characters
@@ -28,6 +30,8 @@ const MIRROR_ALL = 'mirror:*'
 /** Posts that failed are tried again this many times in all, waiting 5 s, 10 s, 20 s, … between. */
 const RETRY_ATTEMPTS = 6
 const RETRY_BASE_MS = 5_000
+/** Looks at a transcript that does not show the end of a turn yet, with the same pauses between. */
+const BEHIND_LOOKS = 4
 
 /**
  * Failures that trying again cannot fix: the topic or message is gone, the bot may not post there,
@@ -47,19 +51,35 @@ interface Retry {
   nextAt: number
 }
 
-/** A finished turn that could not be posted: its session is looked at again. */
-interface Unposted extends Retry {
+/** What a look at a session was about: kept when it is looked at again. */
+interface Moment {
+  /** The turn is not news: only a message from Telegram makes it one. */
   firstLook: boolean
+  /** When the registry saw the turn's end: what was typed later is for another turn. */
+  seenAt: number
+}
+
+/** A finished turn that could not be posted: its session is looked at again. */
+interface Unposted extends Retry, Moment {
   /** The turn that failed (null: its transcript could not be read); its attempts count only for it. */
   turnId: string | null
 }
 
 /**
- * How a look at a session went: `settled` — nothing (more) to post; `working` — the agent took up
- * a new turn, which `observe` hears about when it ends; `unreadable` — the transcript could not be
- * read; `failed` — the post failed, and its retry is scheduled or given up on.
+ * How a look at a session went: `settled` — nothing (more) to post; `running` — the transcript does
+ * not show the latest turn ended (yet); `unreadable` — the transcript could not be read; `failed` —
+ * a post failed. The last two scheduled the next attempt, or gave up.
  */
-type Look = 'settled' | 'working' | 'unreadable' | 'failed'
+type Look = 'settled' | 'running' | 'unreadable' | 'failed'
+
+/**
+ * A session whose turn has ended by the host's account and not by its transcript's: the transcript
+ * may be a moment behind. It is looked at again while the session stays as it was.
+ */
+interface Behind extends Retry, Moment {
+  state: StoredSession['state']
+  words: string | null
+}
 
 /** A posted answer whose text was cut short: the rest is posted after the parts that went out. */
 interface Unfinished extends Retry {
@@ -79,13 +99,15 @@ export interface TurnRelayDeps {
   clock: Clock
 }
 
-/** The latest turn of a transcript that ended on the agent's words. */
+/** A turn of a transcript that ended on the agent's words. */
 export interface FinishedTurn {
   /**
    * Index of the turn's first entry; null when the turn may have begun before the transcript
    * window (the window opens inside it, not on a prompt or right after the previous turn's words).
    */
   start: number | null
+  /** Index of the words it ended on. */
+  end: number
   /** What the user said during the turn, oldest first. */
   prompts: string[]
   answer: string
@@ -93,27 +115,26 @@ export interface FinishedTurn {
   clipped: boolean
 }
 
-/** Reads the latest turn off a transcript whose last turn has ended; null if it ended without words. */
-export function finishedTurn(entries: readonly TranscriptEntry[]): FinishedTurn | null {
-  const last = entries.at(-1)
-  if (last?.role !== 'assistant' || !last.text.trim()) return null
-  const turn = (start: number | null, prompts: string[]) => ({
-    start,
-    prompts,
-    answer: last.text,
-    clipped: last.clipped,
+/**
+ * Reads the finished turns off a transcript, oldest first. A turn ends on words with a user message
+ * right after them; words that end the transcript end a turn only if the host says so (`atRest`).
+ */
+export function finishedTurns(entries: readonly TranscriptEntry[], atRest: boolean): FinishedTurn[] {
+  const turns: FinishedTurn[] = []
+  // Only a prompt at the start of the window shows that a turn began there; other entries belong
+  // to a turn begun before it.
+  let start: number | null = entries[0]?.role === 'user' ? 0 : null
+  let prompts: string[] = []
+  entries.forEach((e, i) => {
+    if (e.role === 'user') prompts.push(e.text)
+    if (e.role !== 'assistant' || !e.text.trim()) return
+    const next = entries[i + 1]
+    if (next ? next.role !== 'user' : !atRest) return
+    turns.push({ start, end: i, prompts, answer: e.text, clipped: e.clipped })
+    start = i + 1
+    prompts = []
   })
-  const prompts: string[] = []
-  for (let i = entries.length - 2; i >= 0; i--) {
-    const e = entries[i]!
-    if (e.role === 'user') prompts.unshift(e.text)
-    // Words right before a user message ended the turn before this one.
-    else if (e.role === 'assistant' && e.text.trim() && entries[i + 1]?.role === 'user')
-      return turn(i + 1, prompts)
-  }
-  // No earlier turn in view: the window starts on this turn. Only a prompt there shows it began
-  // there; the transcript's first entries otherwise belong to a turn begun before the window.
-  return turn(entries[0]?.role === 'user' ? 0 : null, prompts)
+  return turns
 }
 
 function normalize(text: string): string {
@@ -125,10 +146,29 @@ function readable(prompt: string): string {
   return normalize(prompt.replace(PASTE_TAG, ' '))
 }
 
+/** Whether a prompt of a transcript holds the typed message, alone or with others around it. */
+function holds(prompt: string, typed: string): boolean {
+  const wanted = normalize(typed)
+  if (!wanted) return false
+  if (wanted.length >= MATCH_ANYWHERE) return normalize(prompt).includes(wanted.slice(0, MATCH_PREFIX))
+  // A short message ("yes") can be part of any prompt: it has to be whole lines of this one.
+  const lines = prompt.replace(PASTE_TAG, '\n').split('\n').map(normalize).filter(Boolean)
+  return lines.some((_, i) => {
+    let said = ''
+    for (let j = i; j < lines.length && said.length < wanted.length; j++)
+      said = normalize(`${said} ${lines[j]}`)
+    return said === wanted
+  })
+}
+
 /** Whether the typed message is among `texts` (the user's messages of a transcript). */
 function typedIn(texts: readonly string[], typed: string): boolean {
-  const head = normalize(typed).slice(0, MATCH_PREFIX)
-  return head.length > 0 && texts.some((t) => normalize(t).includes(head))
+  return texts.some((t) => holds(t, typed))
+}
+
+/** Identifies a turn: a host may give it again, with its long answer whole or cut. */
+function turnId(turn: FinishedTurn): string {
+  return sha256(`${turn.prompts.join('\n\u0000')}\n\u0001${turn.answer.trim().slice(0, ANSWER_ID_CHARS)}`)
 }
 
 /**
@@ -136,7 +176,8 @@ function typedIn(texts: readonly string[], typed: string): boolean {
  * (never from the terminal screen):
  *
  * - a message the user sent from Telegram is answered there: the agent's final words of the turn
- *   that took the message are posted as a reply to it;
+ *   that took the message are posted as a reply to it. An agent that ended the turn with work left
+ *   in the background goes on with it later: what it says then is a reply to that message too;
  * - with mirroring on, every other finished turn is posted too, silently, with the prompt typed in
  *   the terminal quoted above the answer.
  *
@@ -147,6 +188,8 @@ export class TurnRelay {
   private queue: Promise<void> = Promise.resolve()
   /** By session: the latest turn could not be posted. */
   private readonly unposted = new Map<string, Unposted>()
+  /** By session: the transcript does not show the end of the latest turn yet. */
+  private readonly behind = new Map<string, Behind>()
   /** By notification: an answer posted only in part. */
   private readonly unfinished = new Map<string, Unfinished>()
 
@@ -167,44 +210,65 @@ export class TurnRelay {
     this.deps.store.setState(projectId ? `mirror:${projectId}` : MIRROR_ALL, on)
   }
 
+  /** A project's own `/mirror` setting goes on under its new id. */
+  changeProjectId(from: string, to: string): void {
+    const { store } = this.deps
+    const own = store.getState<boolean>(`mirror:${from}`)
+    if (own === null) return
+    store.setState(`mirror:${to}`, own)
+    store.setState(`mirror:${from}`, null)
+  }
+
   /**
-   * Looks at sessions the registry saw finish a turn (`turnEnded`) or saw at rest for the first time
-   * (`baseline`: their last turn is not news, but it may still answer a message from Telegram).
-   * Runs one batch at a time.
+   * Looks at sessions the registry saw finish a turn (`ended`: at rest, or with new last words) and
+   * at those whose last turn is not news (`baseline`), though it may still answer a message from
+   * Telegram. Runs one batch at a time.
    */
   observe(batch: {
-    turnEnded: StoredSession[]
+    ended: StoredSession[]
     baseline: StoredSession[]
     gone: StoredSession[]
   }): Promise<void> {
     const run = async () => {
       for (const s of batch.gone) {
         this.deps.store.setState(`relay:last:${s.sessionId}`, null)
+        this.deps.store.setState(`relay:open:${s.sessionId}`, null)
         this.unposted.delete(s.sessionId)
+        this.behind.delete(s.sessionId)
       }
-      for (const s of batch.baseline) await this.check(s, true)
-      for (const s of batch.turnEnded) await this.check(s, false)
+      for (const s of batch.baseline) await this.look(s, { firstLook: true, seenAt: s.lastSeenAt })
+      for (const s of batch.ended) await this.look(s, { firstLook: false, seenAt: s.lastSeenAt })
     }
     return this.enqueue(run)
   }
 
   /**
-   * Tries again, when their time has come, posts that failed: a turn not posted at all, or the rest
-   * of an answer cut short. Called on every poll; each post is tried `RETRY_ATTEMPTS` times at
-   * most, with growing pauses, and not again after a failure retrying cannot fix.
+   * Tries again, when their time has come, posts that failed (a turn not posted at all, or the rest
+   * of an answer cut short) and transcripts that were behind. Called on every poll; each is tried a
+   * limited number of times, with growing pauses, and not again after a failure retrying cannot fix.
    */
   retry(): Promise<void> {
-    const now = this.deps.clock.now()
+    const { store, clock } = this.deps
+    const now = clock.now()
     const unposted = [...this.unposted.values()].filter((r) => r.nextAt <= now)
+    const behind = [...this.behind.values()].filter((r) => r.nextAt <= now)
     const unfinished = [...this.unfinished].filter(([, r]) => r.nextAt <= now)
-    if (unposted.length === 0 && unfinished.length === 0) return Promise.resolve()
+    if (unposted.length === 0 && behind.length === 0 && unfinished.length === 0) return Promise.resolve()
     return this.enqueue(async () => {
       for (const r of unposted) {
         if (this.unposted.get(r.sessionId) !== r) continue // settled meanwhile
-        const session = this.deps.store.getSession(r.sessionId)
-        const look = session?.live ? await this.check(session, r.firstLook) : 'settled'
+        const session = store.getSession(r.sessionId)
+        const look = session?.live ? await this.check(session, r) : 'settled'
         // `check` scheduled the next attempt of a failed post or read itself.
         if (look !== 'failed' && look !== 'unreadable') this.unposted.delete(r.sessionId)
+      }
+      for (const r of behind) {
+        if (this.behind.get(r.sessionId) !== r) continue
+        this.behind.delete(r.sessionId)
+        const session = store.getSession(r.sessionId)
+        // One that moved on is heard about again when that turn ends.
+        if (session?.live && session.state === r.state && session.lastAssistantMessage === r.words)
+          await this.look(session, r, r.attempts + 1)
       }
       for (const [notificationId, r] of unfinished) {
         if (this.unfinished.get(notificationId) === r) await this.finish(notificationId, r)
@@ -224,64 +288,104 @@ export class TurnRelay {
       this.deps.logger.warn('giving up posting the agent answer', { sessionId, attempts, err })
       return null
     }
-    const nextAt = this.deps.clock.now() + RETRY_BASE_MS * 2 ** (attempts - 1)
     this.deps.logger.warn('could not post the agent answer; trying again later', { sessionId, attempts, err })
-    return { sessionId, attempts, nextAt }
+    return { sessionId, attempts, nextAt: this.pauseAfter(attempts) }
   }
 
-  private async check(session: StoredSession, firstLook: boolean): Promise<Look> {
+  private pauseAfter(attempts: number): number {
+    return this.deps.clock.now() + RETRY_BASE_MS * 2 ** (attempts - 1)
+  }
+
+  /** Checks a session whose turn has ended by the host's account; `looks` counts this look. */
+  private async look(session: StoredSession, moment: Moment, looks = 1): Promise<void> {
+    this.behind.delete(session.sessionId)
+    const look = await this.check(session, moment)
+    if (look !== 'running' || looks >= BEHIND_LOOKS) return
+    // On a first look nobody said that a turn has just ended; only a waiting message is worth more.
+    if (moment.firstLook && this.waiting(session).length === 0) return
+    this.behind.set(session.sessionId, {
+      sessionId: session.sessionId,
+      attempts: looks,
+      nextAt: this.pauseAfter(looks),
+      firstLook: moment.firstLook,
+      seenAt: moment.seenAt,
+      state: session.state,
+      words: session.lastAssistantMessage,
+    })
+  }
+
+  private async check(session: StoredSession, { firstLook, seenAt }: Moment): Promise<Look> {
     const { host, store, logger } = this.deps
+    const { sessionId } = session
     if (!host.capabilities().readTranscript) return 'settled'
-    let entries: TranscriptEntry[]
+    let transcript: Transcript
     try {
-      const transcript = await host.readTranscript(session.sessionId, READ_LIMIT)
-      // The transcript's own state wins; when it cannot tell, Orca's state (done) stands.
-      if (transcript.state === 'working') return 'working'
-      entries = transcript.entries
+      transcript = await host.readTranscript(sessionId, READ_LIMIT)
     } catch (err) {
       // A failed read is an attempt too, whoever looked: looked at again later, backing off and
       // stopping like a failed post. The turn behind it, if one failed before, stays the same.
-      logger.debug('transcript read failed', { sessionId: session.sessionId, err: errorMessage(err) })
-      const previous = this.unposted.get(session.sessionId)
-      const next = this.nextAttempt(previous, session.sessionId, err)
+      logger.debug('transcript read failed', { sessionId, err: errorMessage(err) })
+      const previous = this.unposted.get(sessionId)
+      const next = this.nextAttempt(previous, sessionId, err)
       if (next)
-        this.unposted.set(session.sessionId, {
+        this.unposted.set(sessionId, {
           ...next,
           firstLook: previous?.firstLook ?? firstLook,
+          seenAt,
           turnId: previous?.turnId ?? null,
         })
-      else this.unposted.delete(session.sessionId)
+      else this.unposted.delete(sessionId)
       return 'unreadable'
     }
-    const turn = finishedTurn(entries)
-    if (!turn) return 'settled'
-    const key = `relay:last:${session.sessionId}`
-    const id = sha256(
-      `${turn.prompts.join('\n\u0000')}\n\u0001${turn.answer.trim().slice(0, ANSWER_ID_CHARS)}`,
-    )
-    if (store.getState<string>(key) === id) return 'settled'
-    let posted: Posted | null
+    const { entries } = transcript
+    // The transcript's own state wins; when it cannot tell, the host's state of the session stands.
+    const atRest = transcript.state === 'done' || (transcript.state === 'unknown' && session.state === 'done')
+    const turns = finishedTurns(entries, atRest)
+    const last = turns.at(-1)
+    if (!last) return 'running'
+    const latest = last.end === entries.length - 1 ? last : null
+    const key = `relay:last:${sessionId}`
+    const id = turnId(last)
+    if (latest && store.getState<string>(key) === id && !this.saidAgain(session, latest, seenAt)) {
+      // Nothing is left running in the background: there is no more to come on the last message.
+      if (session.state === 'done') store.setState(`relay:open:${sessionId}`, null)
+      return 'settled'
+    }
     try {
-      posted = await this.relay(session, turn, entries, firstLook)
+      await this.relay(session, turns, latest, { firstLook, seenAt })
     } catch (err) {
       // Nothing is marked: the turn is looked at again later, or given up on (and marked seen).
       // Attempts count per turn: a newer turn starts afresh.
-      const previous = this.unposted.get(session.sessionId)
-      const next = this.nextAttempt(previous?.turnId === id ? previous : undefined, session.sessionId, err)
-      if (next) this.unposted.set(session.sessionId, { ...next, firstLook, turnId: id })
+      const previous = this.unposted.get(sessionId)
+      const next = this.nextAttempt(previous?.turnId === id ? previous : undefined, sessionId, err)
+      if (next) this.unposted.set(sessionId, { ...next, firstLook, seenAt, turnId: id })
       else {
-        this.unposted.delete(session.sessionId)
-        store.setState(key, id)
+        this.unposted.delete(sessionId)
+        if (latest) store.setState(key, id)
       }
       return 'failed'
     }
-    this.unposted.delete(session.sessionId)
+    this.unposted.delete(sessionId)
+    if (!latest) return 'running'
     store.setState(key, id)
-    if (posted?.unfinished) {
-      const next = this.nextAttempt(undefined, session.sessionId, null)
-      if (next) this.unfinished.set(posted.notification.id, { ...next, markdown: posted.unfinished })
-    }
     return 'settled'
+  }
+
+  /**
+   * Whether a turn known by its words alone (the host has no transcript of the agent) is a new one
+   * that ended on the same words as the last: the agent came to rest again after taking a message.
+   */
+  private saidAgain(session: StoredSession, turn: FinishedTurn, seenAt: number): boolean {
+    if (turn.start !== null || turn.prompts.length > 0) return false
+    return this.waiting(session).some((d) => d.updatedAt < session.stateChangedAt && d.updatedAt <= seenAt)
+  }
+
+  /** Posts an answer; the rest of one whose text was cut short is posted later. */
+  private async post(input: Parameters<Notifier['relay']>[0]): Promise<void> {
+    const posted = await this.deps.notifier.relay(input)
+    if (!posted.unfinished) return
+    const next = this.nextAttempt(undefined, input.session.sessionId, null)
+    if (next) this.unfinished.set(posted.notification.id, { ...next, markdown: posted.unfinished })
   }
 
   /** Posts the rest of an answer cut short (see `Notifier.finishCard`). */
@@ -296,44 +400,89 @@ export class TurnRelay {
     }
   }
 
+  /**
+   * Posts what the finished turns in view have to say, oldest first. Of the turns before the latest
+   * one only answers to messages still waiting are news: the agent took up its next turn before
+   * Orcagram looked. Without a `latest` turn the agent is in the middle of one.
+   */
   private async relay(
     session: StoredSession,
-    turn: FinishedTurn,
-    entries: readonly TranscriptEntry[],
-    firstLook: boolean,
-  ): Promise<Posted | null> {
-    const { notifier, config, clock, store } = this.deps
-    const cut = turn.clipped ? `\n\n${this.deps.strings().answerClipped}` : ''
-    const answer = `${redactSecrets(turn.answer.trim())}${cut}`
-    const { answered, settled } = this.sortPending(session, entries, turn, firstLook)
-    // Marked once the turn is dealt with: when its post fails, the messages still wait for it.
-    const settle = () => {
-      const now = clock.now()
-      for (const d of settled) store.saveDelivery({ ...d, answeredAt: now })
-      for (const d of answered) store.saveDelivery({ ...d, sessionId: session.sessionId, answeredAt: now })
-    }
-    if (answered.length > 0 && config.relay.replies) {
+    turns: readonly FinishedTurn[],
+    latest: FinishedTurn | null,
+    moment: Moment,
+  ): Promise<void> {
+    const { config, store } = this.deps
+    const { answered, settled } = this.sortWaiting(session, turns, latest, moment)
+    this.settle(session, settled)
+    for (const [turn, messages] of answered) {
+      if (turn === latest) continue
       // The newest message from Telegram the turn took gets the answer as its reply.
-      const replyTo = answered.at(-1)!.sourceMessageId
-      const posted = await notifier.relay({ session, body: answer, replyTo, silent: false })
-      settle()
-      return posted
+      const replyTo = messages.at(-1)!.sourceMessageId
+      if (config.relay.replies)
+        await this.post({ session, body: this.answerOf(turn), replyTo, silent: false })
+      this.settle(session, messages)
     }
+    if (!latest) return
+    const messages = answered.get(latest) ?? []
+    // Settled once the turn is dealt with: when its post fails, the messages still wait for it.
+    if (await this.reply(session, latest, messages)) {
+      this.settle(session, messages)
+      return
+    }
+    this.settle(session, messages)
     // A turn that ended before Orcagram was watching is not news.
     // Mirrored turns go to the project's own topic only (General stays for service messages).
     const project = session.projectId ? store.getProject(session.projectId) : null
-    if (firstLook || project?.mode !== 'topic' || !this.mirrorOn(project.id)) {
-      settle()
-      return null
-    }
-    const fromTelegram = this.fromTelegram(session).map((d) => d.text)
-    const quoted = turn.prompts
-      .filter((p) => !fromTelegram.some((typed) => typedIn([p], typed)))
+    if (moment.firstLook || project?.mode !== 'topic' || !this.mirrorOn(project.id)) return
+    const quoted = latest.prompts
+      .filter((p) => !this.isFromTelegram(session, p))
       .map((p) => `> 🖥 ${mdEscape(truncate(readable(redactSecrets(p)), PROMPT_QUOTE))}`)
+    const answer = this.answerOf(latest)
     const body = quoted.length ? `${quoted.join('\n>\n')}\n\n${answer}` : answer
-    const posted = await notifier.relay({ session, body, replyTo: null, silent: true })
-    settle()
-    return posted
+    await this.post({ session, body, replyTo: null, silent: true })
+  }
+
+  private answerOf(turn: FinishedTurn): string {
+    const cut = turn.clipped ? `\n\n${this.deps.strings().answerClipped}` : ''
+    return `${redactSecrets(turn.answer.trim())}${cut}`
+  }
+
+  /**
+   * Posts the latest turn as a reply to a message from Telegram, if it is one: to the newest of the
+   * `messages` it took or, when the agent only went on with what it had left in the background, to
+   * the message it answered before (`relay:open:<session>`). False when it is neither.
+   */
+  private async reply(
+    session: StoredSession,
+    turn: FinishedTurn,
+    messages: readonly StoredDelivery[],
+  ): Promise<boolean> {
+    const { config, store } = this.deps
+    if (!config.relay.replies) return false
+    const key = `relay:open:${session.sessionId}`
+    const working = session.state === 'working'
+    let replyTo: number | null
+    let silent = false
+    if (messages.length > 0) replyTo = messages.at(-1)!.sourceMessageId
+    else {
+      replyTo = store.getState<number>(key)
+      // A prompt typed in the terminal since then opened a conversation of its own.
+      if (replyTo === null || !turn.prompts.every((p) => this.isFromTelegram(session, p))) {
+        store.setState(key, null)
+        return false
+      }
+      // Steps on the way make no sound; what the agent says when all is done does.
+      silent = working
+    }
+    await this.post({ session, body: this.answerOf(turn), replyTo, silent })
+    store.setState(key, working ? replyTo : null)
+    return true
+  }
+
+  private settle(session: StoredSession, messages: readonly StoredDelivery[]): void {
+    const { store, clock } = this.deps
+    for (const d of messages)
+      store.saveDelivery({ ...d, sessionId: session.sessionId, answeredAt: clock.now() })
   }
 
   /** Messages from Telegram typed into this session in the last hours. */
@@ -347,37 +496,53 @@ export class TurnRelay {
     )
   }
 
+  private isFromTelegram(session: StoredSession, prompt: string): boolean {
+    return this.fromTelegram(session).some((d) => holds(prompt, d.text))
+  }
+
+  /** Messages from Telegram the session has not answered yet. */
+  private waiting(session: StoredSession): StoredDelivery[] {
+    // Deliveries stored before `answeredAt` existed lack it: they are waiting too.
+    return this.fromTelegram(session).filter((d) => (d.answeredAt ?? null) === null)
+  }
+
   /**
-   * What the turn that just ended means for each message from Telegram still waiting on this
-   * session:
-   * - among the turn's prompts: the turn answered it;
-   * - earlier in the transcript: an earlier turn answered it, before Orcagram was watching;
-   * - nowhere in the transcript window, with the turn begun before the window (start unknown): the turn took it
-   *   there (Claude and Codex take what is typed during a turn into that turn, and a long turn
-   *   pushes its first prompt out of Orca's window);
+   * What the finished turns mean for each message from Telegram still waiting on this session:
+   * - among the latest turn's prompts: that turn answered it;
+   * - among an earlier turn's: that one did, and the agent took up the next before Orcagram looked
+   *   (`settled` when Orcagram is only now starting to watch: the answer is old). A text sent more
+   *   than once does not tell which of them the turn took, so it waits for a turn that does;
+   * - nowhere, with the latest turn begun before the window: that turn took it there (Claude and
+   *   Codex take what is typed during a turn into that turn, and a long turn pushes its first
+   *   prompt out of Orca's window), unless it was typed after the turn had ended;
    * - nowhere, with the whole turn in view: the turn did not take it. It is still in the agent's
    *   input queue and waits for its turn, unless Orcagram is looking at the session for the first
    *   time: then an earlier, unseen turn answered it.
    */
-  private sortPending(
+  private sortWaiting(
     session: StoredSession,
-    entries: readonly TranscriptEntry[],
-    turn: FinishedTurn,
-    firstLook: boolean,
-  ): { answered: StoredDelivery[]; settled: StoredDelivery[] } {
-    const earlier = entries
-      .slice(0, turn.start ?? 0)
-      .filter((e) => e.role === 'user')
-      .map((e) => e.text)
-    const answered: StoredDelivery[] = []
+    turns: readonly FinishedTurn[],
+    latest: FinishedTurn | null,
+    { firstLook, seenAt }: Moment,
+  ): { answered: Map<FinishedTurn, StoredDelivery[]>; settled: StoredDelivery[] } {
+    const byTurn = new Map<FinishedTurn, StoredDelivery[]>(turns.map((t) => [t, []]))
     const settled: StoredDelivery[] = []
-    // Deliveries stored before `answeredAt` existed lack it: they are waiting too.
-    for (const d of this.fromTelegram(session).filter((x) => (x.answeredAt ?? null) === null)) {
-      if (typedIn(turn.prompts, d.text)) answered.push(d)
-      else if (typedIn(earlier, d.text)) settled.push(d)
-      else if (turn.start === null) answered.push(d)
-      else if (firstLook) settled.push(d)
+    // In the middle of a turn a first look tells nothing yet: that turn's end will.
+    const waiting = firstLook && !latest ? [] : this.waiting(session)
+    const sent = this.fromTelegram(session).map((d) => normalize(d.text))
+    for (const d of waiting) {
+      if (latest && typedIn(latest.prompts, d.text)) {
+        byTurn.get(latest)!.push(d)
+        continue
+      }
+      const earlier = turns.findLast((t) => t !== latest && typedIn(t.prompts, d.text))
+      if (earlier) {
+        if (firstLook) settled.push(d)
+        else if (sent.filter((text) => text === normalize(d.text)).length === 1) byTurn.get(earlier)!.push(d)
+      } else if (latest && latest.start === null) {
+        if (d.updatedAt <= seenAt) byTurn.get(latest)!.push(d)
+      } else if (firstLook) settled.push(d)
     }
-    return { answered, settled }
+    return { answered: new Map([...byTurn].filter(([, messages]) => messages.length > 0)), settled }
   }
 }

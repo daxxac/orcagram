@@ -165,25 +165,26 @@ orcagram status
 ### 📱 In Telegram
 
 - **Reply** to an agent's message → the text goes to exactly that agent.
-- **Write** in a project topic → it goes to the project's only live agent, or the bot asks which one.
+- **Write** in a project topic → it goes to the project's only live agent, or the bot asks which one — or a new session.
+- **Start fresh**: `/new your message` opens a new session with it, whoever is already at work.
 - **Tap a button** under a question → the answer returns to the agent.
 - **Send voice, photos or files** → agents receive the transcript and local file paths.
 - **Agent slash commands**: write `//compact` to send `/compact` to the agent.
 
-| Command                      | What it does                                                   |
-| ---------------------------- | -------------------------------------------------------------- |
-| `/waiting`                   | Who is waiting for me                                          |
-| `/status` · `/all`           | Agents of this project · of every project                      |
-| `/agents`                    | Agents with _screen_, _last reply_ and _stop_ buttons          |
-| `/screen` · `/last`          | Terminal snapshot · last reply of an agent                     |
-| `/new` · `/stop` · `/resume` | Start a session · interrupt or close one · resume an ended one |
-| `/queue`                     | Messages waiting for a busy agent                              |
-| `/mute 1h` · `/unmute`       | Silence notifications (messages still arrive)                  |
-| `/mirror on` · `/mirror off` | Post every finished agent turn here, silently (opt-in)         |
-| `/sync`                      | Create and rename project topics now                           |
-| `/dashboard`                 | Re-post the pinned dashboard                                   |
-| `/bind`                      | Bind this topic to a project                                   |
-| `/help`                      | How Orcagram works                                             |
+| Command                      | What it does                                               |
+| ---------------------------- | ---------------------------------------------------------- |
+| `/waiting`                   | Who is waiting for me                                      |
+| `/status` · `/all`           | Agents of this project · of every project                  |
+| `/agents`                    | Agents with _screen_, _last reply_ and _stop_ buttons      |
+| `/screen` · `/last`          | Terminal snapshot · last reply of an agent                 |
+| `/new` · `/stop` · `/resume` | New session · interrupt or close one · resume an ended one |
+| `/queue`                     | Messages waiting for a busy agent                          |
+| `/mute 1h` · `/unmute`       | Silence notifications (messages still arrive)              |
+| `/mirror on` · `/mirror off` | Post every finished agent turn here, silently (opt-in)     |
+| `/sync`                      | Create and rename project topics now                       |
+| `/dashboard`                 | Re-post the pinned dashboard                               |
+| `/bind`                      | Bind this topic to a project                               |
+| `/help`                      | How Orcagram works                                         |
 
 ### 🤖 For agents: MCP tools
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pickEmoji, topicTitle } from '../src/index.js'
-import { createHarness } from './harness.js'
+import { callerOf, createHarness } from './harness.js'
 
 describe('topics', () => {
   it('tells apart projects with the same name', async () => {
@@ -49,6 +49,85 @@ describe('topics', () => {
     expect(report.projectsRemoved).toEqual(['alpha'])
     expect(h.store.getProject('repo:1')).toMatchObject({ removed: true, threadId: expect.any(Number) })
     expect(h.messenger.threads.size).toBe(2)
+  })
+
+  it('keeps the topic, its look and its settings when the host gives the project a new id', async () => {
+    const h = createHarness()
+    const project = h.host.addProject('repo:1', 'zzz')
+    const session = h.host.addSession({ agentType: 'claude', projectId: 'repo:1' })
+    await h.engine.sync()
+    await h.engine.tick()
+    const thread = h.threadOf('repo:1')
+    const title = h.messenger.threads.get(thread)!.title
+    await h.send(h.messenger.userMessage({ threadId: thread, text: '/mirror on' }))
+    await h.send(h.messenger.userMessage({ threadId: thread, text: '/mute 2h' }))
+    const card = await h.engine.notify({ message: 'hi', caller: callerOf(session) })
+
+    // The repository got a remote: Orca names the project after it from now on.
+    project.id = 'github:acme/zzz'
+    h.host.sessions.set(session.sessionId, { ...session, projectId: project.id })
+    const report = await h.engine.sync()
+    expect(report).toMatchObject({ topicsCreated: [], topicsRenamed: [], projectsRemoved: [] })
+    expect(h.messenger.threads.size).toBe(1)
+    expect(h.store.listProjects().map((p) => [p.id, p.threadId])).toEqual([['github:acme/zzz', thread]])
+    expect(h.messenger.threads.get(thread)!.title).toBe(title)
+    expect(h.engine.mute.isMuted('github:acme/zzz')).toBe(true)
+    expect(h.engine.relay.mirrorOn('github:acme/zzz')).toBe(true)
+    expect(h.store.getBinding(card.messageIds[0]!)?.projectId).toBe('github:acme/zzz')
+
+    await h.engine.tick()
+    await h.send(h.messenger.userMessage({ threadId: thread, text: 'still there?' }))
+    expect(h.host.delivered.map((d) => d.text)).toEqual(['still there?'])
+  })
+
+  it('keeps the topic of a checkout that comes back as another repository of the host', async () => {
+    const h = createHarness()
+    h.host.addProject('repo:1', 'alpha', '/work/alpha')
+    h.host.addProject('repo:2', 'beta', '/work/beta')
+    await h.engine.sync()
+    const thread = h.threadOf('repo:1')
+    h.host.removeProject('repo:1')
+    await h.engine.sync()
+    h.host.addProject('repo:3', 'alpha', '/work/alpha')
+    await h.engine.sync()
+    expect(h.messenger.threads.size).toBe(2)
+    expect(h.threadOf('repo:3')).toBe(thread)
+    expect(h.store.getProject('repo:3')?.removed).toBe(false)
+  })
+
+  it('does not hand over the topic of a project the host still reports', async () => {
+    const h = createHarness()
+    const alpha = h.host.addProject('repo:1', 'alpha', '/work/alpha')
+    alpha.repoIds = ['r1', 'r2']
+    await h.engine.sync()
+    const split = h.host.addProject('github:acme/beta', 'beta', '/work/beta')
+    split.repoIds = ['r2']
+    await h.engine.sync()
+    expect(h.messenger.threads.size).toBe(2)
+  })
+
+  it('gives a topic being created to the id the project gets meanwhile', async () => {
+    const h = createHarness({ topics: { create: 'on-demand' } })
+    const project = h.host.addProject('repo:1', 'alpha')
+    await h.engine.sync()
+    let create = () => {}
+    const held = new Promise<void>((resolve) => {
+      create = resolve
+    })
+    const createThread = h.messenger.createThread.bind(h.messenger)
+    h.messenger.createThread = async (...args) => {
+      await held
+      return createThread(...args)
+    }
+    const posting = h.engine.notify({ message: 'hi', project: 'alpha' })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    project.id = 'github:acme/alpha'
+    const syncing = h.engine.sync()
+    create()
+    const posted = await posting
+    await syncing
+    expect(h.messenger.threads.size).toBe(1)
+    expect(h.threadOf('github:acme/alpha')).toBe(posted.threadId)
   })
 
   it('applies rules: excluded projects get no topic, general ones post to General', async () => {

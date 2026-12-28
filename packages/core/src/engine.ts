@@ -147,6 +147,10 @@ export class Engine {
       host: this.host,
       config: this.config,
       signal: this.abort.signal,
+      onProjectIdChanged: (from, to) => {
+        this.mute.changeProjectId(from, to)
+        this.relay.changeProjectId(from, to)
+      },
     })
     this.sessions = new SessionRegistry({
       ...base,
@@ -346,10 +350,9 @@ export class Engine {
 
   /** What every session refresh found, whoever asked for it: the relay and the board hear of it once. */
   private onSessionChanges(changes: SessionChanges): void {
-    if (changes.turnEnded.length || changes.baseline.length || changes.ended.length)
-      this.track(
-        this.relay.observe({ turnEnded: changes.turnEnded, baseline: changes.baseline, gone: changes.ended }),
-      )
+    const { turnEnded, spoke, baseline, ended } = changes
+    if (turnEnded.length || spoke.length || baseline.length || ended.length)
+      this.track(this.relay.observe({ ended: [...turnEnded, ...spoke], baseline, gone: ended }))
     if (changes.changed) this.dashboard.request()
   }
 
@@ -414,8 +417,9 @@ export class Engine {
       const status = store.getDelivery(deliveryId)?.status
       return status !== undefined && PENDING_ANSWER.includes(status)
     })
-    // The last turn relayed from a session counts while the session lives.
-    unless('relay:last:', (_hash, sessionId) => store.getSession(sessionId)?.live === true)
+    // What was relayed from a session counts while the session lives.
+    for (const prefix of ['relay:last:', 'relay:open:'])
+      unless(prefix, (_value, sessionId) => store.getSession(sessionId)?.live === true)
     this.logger.debug('history pruned', pruned)
   }
 

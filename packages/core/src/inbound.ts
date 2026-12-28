@@ -374,12 +374,15 @@ export class InboundHandler {
     // Until it is sent, the transcript with its buttons is the draft's status message.
     store.saveDelivery({ ...draft, statusMessageId: statusId })
     const group = this.deps.actions.group()
+    const last = [group.button('voice_cancel', this.s.cancel, { deliveryId: draft.id })]
+    if (this.canStartSession(draft))
+      last.unshift(group.button('voice_send', this.s.newSession, { deliveryId: draft.id, newSession: true }))
     const buttons: ButtonRows = [
       [
         group.button('voice_send', this.s.voiceSend, { deliveryId: draft.id }),
         group.button('voice_edit', this.s.voiceEdit, { deliveryId: draft.id }),
       ],
-      [group.button('voice_cancel', this.s.cancel, { deliveryId: draft.id })],
+      last,
     ]
     if (statusId !== null) await messenger.editText(statusId, { markdown: quoted, buttons })
   }
@@ -513,6 +516,32 @@ export class InboundHandler {
     this.deps.onChange()
   }
 
+  private canStartSession(draft: StoredDelivery): boolean {
+    return this.deps.host.capabilities().launch && draft.projectId !== null
+  }
+
+  /** `/new`: a message, with its files, for a new session, whoever is live in the project. */
+  async startSession(event: InboundMessage, text: string, projectId: string): Promise<void> {
+    const { files, missing } = await this.saveAttachments(event)
+    const draft = this.deps.delivery.createDraft({
+      origin: 'message',
+      text: [text, ...missing].filter(Boolean).join('\n\n'),
+      files,
+      threadId: event.threadId,
+      sourceMessageId: event.messageId,
+      projectId,
+    })
+    await this.offerNewSession(draft)
+  }
+
+  /** Asks which agent to start with a message that has not been composed yet. */
+  private async offerNewSession(draft: StoredDelivery): Promise<void> {
+    const composed = { ...draft, text: this.compose(draft, null) }
+    this.deps.store.saveDelivery(composed)
+    await this.offerLaunch(composed, this.s.newPrompt)
+  }
+
+  /** Asks which of `sessions` gets the message; a new session can always take it instead. */
   async offerPick(draft: StoredDelivery, sessions: StoredSession[], prompt: string): Promise<void> {
     const group = this.deps.actions.group()
     const rows: ButtonRows = sessions.slice(0, 12).map((x) => {
@@ -526,7 +555,10 @@ export class InboundHandler {
         ),
       ]
     })
-    rows.push([group.button('cancel_draft', this.s.cancel, { deliveryId: draft.id })])
+    const last = [group.button('cancel_draft', this.s.cancel, { deliveryId: draft.id })]
+    if (this.canStartSession(draft))
+      last.unshift(group.button('launch', this.s.newSession, { deliveryId: draft.id }))
+    rows.push(last)
     await this.statusReply(draft, prompt, rows)
   }
 
@@ -694,7 +726,7 @@ export class InboundHandler {
             // status message (status messages go away once delivered).
             const sent: StoredDelivery = { ...draft, statusMessageId: null }
             store.saveDelivery(sent)
-            await this.routeDraft(sent)
+            await (p.newSession === true ? this.offerNewSession(sent) : this.routeDraft(sent))
           }
           break
         case 'voice_edit':
@@ -780,11 +812,12 @@ export class InboundHandler {
     const agentType = typeof p.agentType === 'string' ? p.agentType : null
     if (!projectId) return
     if (!agentType) {
-      // First step of "new session" from a failed delivery: choose the agent.
+      // First step of "new session", from the agent picker (the message is still a draft) or from
+      // a failed delivery: choose the agent.
       if (!draft) return
-      const reopened = delivery.reopen(draft.id, event.messageId)
-      if (!reopened) await this.notWaiting(event)
-      else await this.offerLaunch(reopened, this.s.newPrompt)
+      const open = draft.status === 'draft' ? draft : delivery.reopen(draft.id, event.messageId)
+      if (!open) await this.notWaiting(event)
+      else await this.offerLaunch(open, this.s.newPrompt)
       return
     }
     const name = agentLabel({ agentType, branch: null })

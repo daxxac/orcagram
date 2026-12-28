@@ -10,7 +10,16 @@ export interface SessionChanges {
   stateChanged: StoredSession[]
   /** Live sessions at rest whose host reported new activity: a turn has ended. */
   turnEnded: StoredSession[]
-  /** Live sessions seen at rest for the first time: their last turn is not news. */
+  /**
+   * Live sessions the host still reports working, with new last words. A host goes on reporting an
+   * agent as working while something it left in the background runs (Orca does, for a background
+   * command or a monitor, for hours), so its turn may well have ended: its transcript tells.
+   */
+  spoke: StoredSession[]
+  /**
+   * Live sessions whose last turn is not news: seen at rest for the first time, or found working
+   * when Orcagram starts, with words that may date from before.
+   */
   baseline: StoredSession[]
   changed: boolean
 }
@@ -71,13 +80,29 @@ export interface SessionRegistryDeps {
  */
 export class SessionRegistry {
   private readonly refreshes = new Coalescer(() => this.refreshOnce())
+  /** Whether a refresh has gone through since Orcagram started. */
+  private watching = false
 
   constructor(private readonly deps: SessionRegistryDeps) {}
 
-  /** Records one session the host just told us about (e.g. resolved from a caller). */
+  /**
+   * Records one session the host just told us about (e.g. resolved from a caller). What a known
+   * session is doing stays as the last refresh found it: the next one compares with that to tell
+   * that a turn has ended, and would miss a turn recorded here.
+   */
   remember(hs: HostSession): StoredSession {
     const { store, clock } = this.deps
-    const stored = storedFromHost(hs, store.getSession(hs.sessionId), clock.now())
+    const previous = store.getSession(hs.sessionId)
+    const next = storedFromHost(hs, previous, clock.now())
+    const stored: StoredSession = previous
+      ? {
+          ...next,
+          state: previous.state,
+          stateChangedAt: previous.stateChangedAt,
+          activityAt: previous.activityAt,
+          lastAssistantMessage: previous.lastAssistantMessage,
+        }
+      : next
     store.saveSession(stored)
     return stored
   }
@@ -97,6 +122,7 @@ export class SessionRegistry {
       ended: [],
       stateChanged: [],
       turnEnded: [],
+      spoke: [],
       baseline: [],
       changed: false,
     }
@@ -120,12 +146,15 @@ export class SessionRegistry {
         else if (!previous.live && next.live) changes.started.push(next)
         if (previous.state !== next.state) changes.stateChanged.push(next)
       }
+      // Sessions stored by an older version have no activity yet: treat them as first seen.
+      const known = (previous?.activityAt ?? null) !== null
       if (next.live && next.state === 'done') {
-        // Sessions stored by an older version have no activity yet: treat them as first seen.
-        const known = (previous?.activityAt ?? null) !== null
         if (!known) changes.baseline.push(next)
         else if (next.activityAt !== previous!.activityAt || previous!.state !== 'done')
           changes.turnEnded.push(next)
+      } else if (next.live && next.state === 'working' && hs.lastAssistantMessage?.trim()) {
+        if (!known || !this.watching) changes.baseline.push(next)
+        else if (hs.lastAssistantMessage !== previous!.lastAssistantMessage) changes.spoke.push(next)
       }
       if (
         !previous ||
@@ -146,6 +175,7 @@ export class SessionRegistry {
         changes.changed = true
       }
     }
+    this.watching = true
     this.deps.onChanges(changes)
   }
 

@@ -354,7 +354,8 @@ export class Notifier {
       const projects = await this.deps.host.listProjects()
       const lower = ref.toLowerCase()
       const hp = projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === lower)
-      return hp ? this.deps.topics.upsertFromHost(hp) : null
+      if (!hp) return null
+      return await this.deps.topics.upsertFromHost(hp, new Set(projects.map((p) => p.id)))
     } catch (err) {
       this.deps.logger.warn('could not look the project up in the host', { ref, err })
       return null

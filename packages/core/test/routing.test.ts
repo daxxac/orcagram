@@ -233,6 +233,39 @@ describe('Scenario B — a message without a reply', () => {
     expect(h.messenger.answered.at(-1)?.text).toBe('Already done.')
   })
 
+  it('takes the message to a new session although agents are live', async () => {
+    const h = createHarness()
+    await twoProjects(h)
+    const thread = h.threadOf('github:acme/shop')
+    const msg = h.messenger.userMessage({ threadId: thread, text: 'start on the coupons' })
+    await h.send(msg)
+    const fresh = h.messenger.findButton((b) => b.text === '🚀 New session')
+    await h.send(h.messenger.press(fresh.message, fresh.button))
+    // The same bot message now asks which agent to start.
+    expect(h.messenger.sent(thread)).toHaveLength(1)
+    const codex = h.messenger.findButton((b) => b.text === '🚀 Codex')
+    expect(codex.message.id).toBe(fresh.message.id)
+    await h.send(h.messenger.press(codex.message, codex.button))
+    expect(h.host.launched).toEqual([
+      { projectId: 'github:acme/shop', agentType: 'codex', prompt: 'start on the coupons' },
+    ])
+    expect(h.host.delivered).toHaveLength(0)
+    expect(h.messenger.reactions.get(msg.messageId)).toBe('👍')
+  })
+
+  it('offers no new session when the host cannot start one', async () => {
+    const h = createHarness()
+    h.host.caps = { ...h.host.caps, launch: false }
+    await twoProjects(h)
+    await h.send(h.messenger.userMessage({ threadId: h.threadOf('github:acme/shop'), text: 'hello' }))
+    const labels = h.messenger
+      .last()
+      .buttons.flat()
+      .map((b) => b.text)
+    expect(labels).toContain('✖ Cancel')
+    expect(labels).not.toContain('🚀 New session')
+  })
+
   it('cancels with 🙊 on the message and no message of its own', async () => {
     const h = createHarness()
     await twoProjects(h)

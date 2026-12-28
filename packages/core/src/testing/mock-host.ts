@@ -135,15 +135,21 @@ export class MockAgentHost implements AgentHost {
 
   /**
    * The agent ends its turn on `answer`, after `steps` tool calls; `clipped` when the transcript
-   * gives only that start of it.
+   * gives only that start of it, `background` when something it started goes on running: then the
+   * host still reports it working, as Orca does.
    */
-  finishTurn(sessionId: string, answer: string, opts: { steps?: number; clipped?: boolean } = {}): void {
+  finishTurn(
+    sessionId: string,
+    answer: string,
+    opts: { steps?: number; clipped?: boolean; background?: boolean } = {},
+  ): void {
     const entries = this.transcripts.get(sessionId) ?? []
     for (let i = 0; i < (opts.steps ?? 1); i++) entries.push({ role: 'tool', text: '', clipped: false })
     entries.push({ role: 'assistant', text: answer, clipped: opts.clipped ?? false })
     this.transcripts.set(sessionId, entries)
     this.turnStates.set(sessionId, 'done')
-    this.setState(sessionId, 'done')
+    this.sessions.set(sessionId, { ...this.require(sessionId), lastAssistantMessage: answer })
+    this.setState(sessionId, opts.background ? 'working' : 'done')
   }
 
   /** The user types `text` straight into the agent's terminal. */

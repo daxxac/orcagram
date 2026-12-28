@@ -27,6 +27,7 @@ function sqliteFile(): string {
 
 const project = (id: string, threadId: number | null): StoredProject => ({
   id,
+  repoIds: [`r-${id}`],
   name: id,
   mode: 'topic',
   userMode: null,
@@ -155,6 +156,55 @@ describe.each(implementations)('%s', (_name, make) => {
     expect(s.getProjectByThread(11)).toBeNull()
     expect(s.listProjects().map((p) => p.id)).toEqual(['a', 'b'])
     expect(s.getProject('missing')).toBeNull()
+  })
+
+  it('gives a project a new id in every record that names it', () => {
+    const s = make()
+    s.saveProject(project('old', 11))
+    s.saveProject(project('other', 12))
+    for (const [n, projectId] of [
+      [1, 'old'],
+      [2, 'other'],
+    ] as const) {
+      s.saveSession(session(`s${n}`, projectId, true))
+      s.saveNotification({ ...notification(`n${n}`, 'open', n, null), projectId })
+      s.saveDelivery({ ...delivery(`d${n}`, 'queued', n, null), projectId })
+      s.saveAction({ ...action(`a${n}`, `g${n}`, 100), payload: { projectId, deliveryId: `d${n}` } })
+      s.saveBinding({
+        messageId: n,
+        threadId: 1,
+        kind: 'notification',
+        projectId,
+        sessionId: null,
+        agentType: null,
+        paneKey: null,
+        terminalHandle: null,
+        incarnationId: null,
+        worktreeId: null,
+        branch: null,
+        notificationId: null,
+        replyMode: 'none',
+        createdAt: n,
+      })
+    }
+    s.changeProjectId('old', 'new')
+    expect(s.getProject('old')).toBeNull()
+    expect(s.getProject('new')).toEqual({ ...project('old', 11), id: 'new' })
+    expect(s.getProjectByThread(11)?.id).toBe('new')
+    const idsOf = (n: number) => [
+      s.getSession(`s${n}`)?.projectId,
+      s.getNotification(`n${n}`)?.projectId,
+      s.getDelivery(`d${n}`)?.projectId,
+      s.getAction(`a${n}`)?.payload.projectId,
+      s.getBinding(n)?.projectId,
+    ]
+    expect(idsOf(1)).toEqual(Array(5).fill('new'))
+    expect(idsOf(2)).toEqual(Array(5).fill('other'))
+    expect(s.listSessions({ projectId: 'new' }).map((x) => x.sessionId)).toEqual(['s1'])
+    expect(s.listDeliveries({ projectId: 'new' }).map((d) => d.id)).toEqual(['d1'])
+    expect(() => s.changeProjectId('new', 'other')).toThrow()
+    expect(s.getProject('new')?.threadId).toBe(11)
+    expect(s.getSession('s1')?.projectId).toBe('new')
   })
 
   it('filters sessions by liveness and project', () => {
@@ -456,7 +506,7 @@ describe('SqliteStore specifics', () => {
     try {
       expect(
         Number((s.db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version),
-      ).toBe(2)
+      ).toBe(3)
       expect(s.pruneSessions(500)).toBe(1)
       expect(s.pruneBindings(500)).toBe(0) // its question is still open
       expect(s.pruneDeliveries(500, ['delivered'])).toBe(0) // it changed at 900
@@ -464,6 +514,26 @@ describe('SqliteStore specifics', () => {
     } finally {
       s.close()
     }
+  })
+
+  it('fills in the repository of projects stored before it was kept', () => {
+    const file = sqliteFile()
+    const old = new SqliteStore(file)
+    for (const id of ['repo:1234-abcd', 'github:acme/shop']) {
+      const { repoIds: _, ...stored } = project(id, 7)
+      old.db
+        .prepare('INSERT INTO projects (id, thread_id, data) VALUES (?, 7, ?)')
+        .run(id, JSON.stringify(stored))
+    }
+    old.db.exec('PRAGMA user_version = 2')
+    old.close()
+    const s = new SqliteStore(file)
+    expect(s.getProject('repo:1234-abcd')).toEqual({
+      ...project('repo:1234-abcd', 7),
+      repoIds: ['1234-abcd'],
+    })
+    expect(s.getProject('github:acme/shop')?.repoIds).toEqual([])
+    s.close()
   })
 
   it('refuses a database from a newer schema', () => {

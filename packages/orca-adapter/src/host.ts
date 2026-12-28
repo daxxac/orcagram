@@ -137,6 +137,11 @@ export function worktreePathOf(worktreeId: string | null | undefined): string | 
   return i > 0 ? worktreeId.slice(i + 2) : null
 }
 
+/** Final words from a stop hook, as the transcript entry they are. */
+function finalEntry(words: string): TranscriptEntry {
+  return { role: 'assistant', text: words.trim(), clipped: words.length >= HOOK_MESSAGE_MAX }
+}
+
 function terminalRef(t: OrcaTerminalRow): TerminalRef | null {
   const paneKey = paneKeyOf(t)
   return paneKey ? { handle: t.handle, paneKey, incarnationId: t.incarnationId ?? null } : null
@@ -256,19 +261,23 @@ export class OrcaAgentHost implements AgentHost {
     return this.directory(0)
   }
 
+  /**
+   * The project that claims the worktree's repository. A worktree row names its project too, but
+   * Orca keeps the old id there after the project's id changed (a repository that got a GitHub
+   * remote), so the row's own word counts only for a repository no project claims.
+   */
   private projectOfWorktree(dir: Directory, worktreeId: string | null | undefined): string | null {
     if (!worktreeId) return null
     const w = dir.worktrees.get(worktreeId)
-    if (w?.projectId) return w.projectId
     const repoId = w?.repoId ?? repoIdOf(worktreeId)
-    return repoId ? (dir.repoToProject.get(repoId) ?? null) : null
+    return (repoId ? dir.repoToProject.get(repoId) : undefined) ?? w?.projectId ?? null
   }
 
   async listProjects(): Promise<HostProject[]> {
     const dir = await this.directory(0)
     const paths = new Map<string, string[]>()
     for (const w of dir.worktrees.values()) {
-      const projectId = w.projectId ?? (w.repoId ? dir.repoToProject.get(w.repoId) : undefined)
+      const projectId = this.projectOfWorktree(dir, w.id)
       if (!projectId || !w.path || w.isArchived) continue
       const list = paths.get(projectId) ?? []
       list.push(w.path)
@@ -565,12 +574,21 @@ export class OrcaAgentHost implements AgentHost {
 
   async readTranscript(sessionId: string, limit = 20): Promise<Transcript> {
     const n = Math.max(1, Math.min(100, Math.round(limit)))
-    const r = await this.cli.run<OrcaTranscript>([
-      'agent',
-      'read',
-      `orca_session_id:${safeId(sessionId, 'session id')}`,
-      flag('limit', String(n)),
-    ])
+    let r: OrcaTranscript
+    try {
+      r = await this.cli.run<OrcaTranscript>([
+        'agent',
+        'read',
+        `orca_session_id:${safeId(sessionId, 'session id')}`,
+        flag('limit', String(n)),
+      ])
+    } catch (err) {
+      if (!(err instanceof OrcaCliError && err.code === 'agent_no_transcript')) throw err
+      // Orca reads the records of some agent CLIs only (not Antigravity's or Cursor's, say). Of the
+      // others it knows the final words of the latest turn: that is all of the conversation there is.
+      const words = (await this.finalWords(sessionId)).find((w) => w.trim())
+      return { state: 'unknown', entries: words ? [finalEntry(words)] : [] }
+    }
     const entries: TranscriptEntry[] = []
     for (const e of r.entries ?? []) {
       if (e.kind === 'tool') {
@@ -594,23 +612,28 @@ export class OrcaAgentHost implements AgentHost {
   }
 
   /**
-   * Orca's transcript gives only the start of a long text, but Orca also keeps the agent's final
-   * words whole from its stop hook (`agent list`, up to {@link HOOK_MESSAGE_MAX} characters; also
-   * for an agent that is not open, unlike `agent show`). Those begin with the start the transcript
-   * gave when they are the same words.
+   * The agent's final words as its stop hook gave them to Orca, one per row of the session
+   * (`agent list`: also for an agent that is not open, unlike `agent show`).
+   */
+  private async finalWords(sessionId: string): Promise<string[]> {
+    const list = await this.cli.run<{ agents?: OrcaAgentRow[] }>(['agent', 'list'])
+    return (list.agents ?? [])
+      .filter((a) => a.orcaSessionId === sessionId)
+      .map((a) => a.lastAssistantMessage ?? '')
+  }
+
+  /**
+   * Orca's transcript gives only the start of a long text, but Orca also keeps the final words
+   * whole from the stop hook. Those begin with the start the transcript gave when they are the
+   * same words.
    */
   private async completeFinalWords(sessionId: string, entry: TranscriptEntry): Promise<void> {
-    const list = await this.cli.run<{ agents?: OrcaAgentRow[] }>(['agent', 'list']).catch((err: unknown) => {
+    const known = await this.finalWords(sessionId).catch((err: unknown) => {
       this.logger.debug('agent list failed; the final words stay cut', { sessionId, err })
-      return null
+      return []
     })
-    const words = list?.agents
-      ?.filter((a) => a.orcaSessionId === sessionId)
-      .map((a) => a.lastAssistantMessage ?? '')
-      .find((w) => w.trim().startsWith(entry.text))
-    if (!words) return
-    entry.text = words.trim()
-    entry.clipped = words.length >= HOOK_MESSAGE_MAX
+    const words = known.find((w) => w.trim().startsWith(entry.text))
+    if (words) Object.assign(entry, finalEntry(words))
   }
 
   async listAgentTypes(projectId?: string): Promise<AgentTypeInfo[]> {

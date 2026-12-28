@@ -11,7 +11,7 @@ import type { Strings } from './i18n.js'
 import type { MuteService } from './mute.js'
 import type { AgentHost, HostSession, TranscriptEntry } from './ports/agent-host.js'
 import type { ButtonRows, InboundAction, InboundMessage, Messenger } from './ports/messenger.js'
-import type { Store, StoredDelivery, StoredProject, StoredSession } from './ports/store.js'
+import type { Store, StoredProject, StoredSession } from './ports/store.js'
 import type { Clock } from './ports/transcriber.js'
 import { closePrompt } from './prompts.js'
 import type { TurnRelay } from './relay.js'
@@ -22,7 +22,7 @@ import { collectWaiting, renderWaiting, sessionLine, type ViewDeps } from './vie
 
 /** The part of the inbound router that commands reuse. */
 export interface RoutingPrompts {
-  offerLaunch(draft: StoredDelivery, headline: string): Promise<void>
+  startSession(event: InboundMessage, text: string, projectId: string): Promise<void>
 }
 
 export interface CommandDeps {
@@ -85,7 +85,7 @@ export const COMMAND_MENU: Record<'en' | 'ru', Array<{ command: CommandName; des
     { command: 'agents', description: 'Agents with screen / last reply / stop' },
     { command: 'screen', description: 'Terminal snapshot' },
     { command: 'last', description: 'Last reply of an agent' },
-    { command: 'new', description: 'Start a new agent session' },
+    { command: 'new', description: 'New agent session: /new <message>' },
     { command: 'stop', description: 'Stop an agent' },
     { command: 'resume', description: 'Resume an ended session' },
     { command: 'queue', description: 'Queued messages' },
@@ -104,7 +104,7 @@ export const COMMAND_MENU: Record<'en' | 'ru', Array<{ command: CommandName; des
     { command: 'agents', description: 'Агенты: экран / последний ответ / стоп' },
     { command: 'screen', description: 'Снимок терминала' },
     { command: 'last', description: 'Последний ответ агента' },
-    { command: 'new', description: 'Новая сессия агента' },
+    { command: 'new', description: 'Новая сессия агента: /new <сообщение>' },
     { command: 'stop', description: 'Остановить агента' },
     { command: 'resume', description: 'Возобновить завершённую сессию' },
     { command: 'queue', description: 'Очередь сообщений' },
@@ -197,14 +197,14 @@ export class CommandHandler {
       return
     }
     try {
-      await this.dispatch(name as CommandName, args, ctx)
+      await this.dispatch(name as CommandName, args, ctx, event)
     } catch (err) {
       this.deps.logger.error('command failed', { command: name, err })
       await this.send(ctx, this.s.deliveryFailed(mdEscape(errorMessage(err)))).catch(this.soft)
     }
   }
 
-  private async dispatch(name: CommandName, args: string, ctx: Ctx): Promise<void> {
+  private async dispatch(name: CommandName, args: string, ctx: Ctx, event: InboundMessage): Promise<void> {
     const s = this.s
     switch (name) {
       case 'help':
@@ -232,7 +232,7 @@ export class CommandHandler {
         return
       }
       case 'new':
-        await this.newSession(ctx, args)
+        await this.newSession(ctx, args, event)
         return
       case 'resume':
         await this.resume(ctx)
@@ -521,7 +521,7 @@ export class CommandHandler {
     await this.send(ctx, s.stopPrompt(mdEscape(agentLabel(session))), rows)
   }
 
-  private async newSession(ctx: Ctx, args: string): Promise<void> {
+  private async newSession(ctx: Ctx, args: string, event: InboundMessage): Promise<void> {
     if (!ctx.project) {
       await this.send(ctx, this.s.commandNeedsTopic)
       return
@@ -530,14 +530,7 @@ export class CommandHandler {
       await this.send(ctx, this.s.notSupported)
       return
     }
-    const draft = this.deps.delivery.createDraft({
-      origin: 'message',
-      text: args,
-      threadId: ctx.threadId,
-      sourceMessageId: ctx.messageId,
-      projectId: ctx.project.id,
-    })
-    await this.deps.routing().offerLaunch(draft, this.s.newPrompt)
+    await this.deps.routing().startSession(event, args, ctx.project.id)
   }
 
   private async resume(ctx: Ctx): Promise<void> {

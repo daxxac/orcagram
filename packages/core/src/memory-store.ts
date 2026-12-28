@@ -42,6 +42,19 @@ export class MemoryStore implements Store {
     this.projects.set(project.id, copy(project))
   }
 
+  changeProjectId(from: string, to: string): void {
+    if (this.projects.has(to)) throw new Error(`Project ${to} exists already`)
+    const project = this.projects.get(from)
+    if (project) {
+      this.projects.delete(from)
+      this.projects.set(to, { ...project, id: to })
+    }
+    const records = [this.sessions, this.bindings, this.notifications, this.deliveries]
+    for (const table of records)
+      for (const record of table.values()) if (record.projectId === from) record.projectId = to
+    for (const { payload } of this.actions.values()) if (payload.projectId === from) payload.projectId = to
+  }
+
   getSession(sessionId: string): StoredSession | null {
     const s = this.sessions.get(sessionId)
     return s ? copy(s) : null

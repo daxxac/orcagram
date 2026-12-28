@@ -1,7 +1,7 @@
 import { OrcagramError } from '@orcagram/shared'
 import { describe, expect, it } from 'vitest'
-import { finishedTurn } from '../src/relay.js'
-import { createHarness, FAKE_TOKEN_BODY, type Harness, twoProjects } from './harness.js'
+import { finishedTurns } from '../src/relay.js'
+import { callerOf, createHarness, FAKE_TOKEN_BODY, type Harness, twoProjects } from './harness.js'
 
 /** One polling round, with the relay's transcript reads finished. */
 async function poll(h: Harness): Promise<void> {
@@ -16,30 +16,39 @@ async function turn(h: Harness, sessionId: string, answer: string): Promise<void
   await poll(h)
 }
 
-describe('finishedTurn', () => {
-  it('reads the final words and the prompts of the last turn only', () => {
-    const t = finishedTurn([
-      { role: 'user', text: 'old task', clipped: false },
-      { role: 'assistant', text: 'Old answer.', clipped: false },
-      { role: 'user', text: 'new task', clipped: false },
-      { role: 'assistant', text: 'Looking.', clipped: false },
-      { role: 'tool', text: '', clipped: false },
-      { role: 'user', text: 'also this', clipped: false },
-      { role: 'tool', text: '', clipped: false },
-      { role: 'assistant', text: 'Both done.', clipped: false },
+describe('finishedTurns', () => {
+  const user = (text: string) => ({ role: 'user' as const, text, clipped: false })
+  const said = (text: string) => ({ role: 'assistant' as const, text, clipped: false })
+  const tool = { role: 'tool' as const, text: '', clipped: false }
+
+  it('reads the final words and the prompts of every turn, oldest first', () => {
+    const entries = [
+      user('old task'),
+      said('Old answer.'),
+      user('new task'),
+      said('Looking.'),
+      tool,
+      user('also this'),
+      tool,
+      said('Both done.'),
+    ]
+    const old = { start: 0, end: 1, prompts: ['old task'], answer: 'Old answer.', clipped: false }
+    expect(finishedTurns(entries, true)).toEqual([
+      old,
+      { start: 2, end: 7, prompts: ['new task', 'also this'], answer: 'Both done.', clipped: false },
     ])
-    expect(t).toEqual({ start: 2, prompts: ['new task', 'also this'], answer: 'Both done.', clipped: false })
+    // Words the agent may still go on after end no turn; those before the next prompt did.
+    expect(finishedTurns(entries, false)).toEqual([old])
   })
 
   it('knows a turn began at the start of the window only when a prompt opens it', () => {
-    const answer = { role: 'assistant' as const, text: 'Done.', clipped: false }
-    expect(finishedTurn([{ role: 'user', text: 'task', clipped: false }, answer])?.start).toBe(0)
-    expect(finishedTurn([{ role: 'tool', text: '', clipped: false }, answer])?.start).toBeNull()
+    expect(finishedTurns([user('task'), said('Done.')], true)[0]?.start).toBe(0)
+    expect(finishedTurns([tool, said('Done.')], true)[0]?.start).toBeNull()
   })
 
-  it('finds nothing when the turn did not end on words', () => {
-    expect(finishedTurn([{ role: 'tool', text: '', clipped: false }])).toBeNull()
-    expect(finishedTurn([])).toBeNull()
+  it('finds nothing when no turn ended on words', () => {
+    expect(finishedTurns([user('task'), tool], true)).toEqual([])
+    expect(finishedTurns([], true)).toEqual([])
   })
 })
 
@@ -399,6 +408,245 @@ describe('relay reliability', () => {
     expect(h.messenger.sent(thread)).toHaveLength(1)
     expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId })
     expect(h.messenger.last(thread).markdown).toContain('The one more thing is done.')
+  })
+})
+
+describe('answers of an agent that is never seen at rest', () => {
+  it('posts the answer of a turn that ended with work left in the background', async () => {
+    const h = createHarness()
+    const { claude } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/shop')
+    const card = await h.engine.notify({ type: 'info', message: 'hi', caller: callerOf(claude) })
+    const ask = (text: string) =>
+      h.messenger.userMessage({ threadId: thread, text, replyTo: card.messageIds[0] })
+    const msg = ask('how is the build doing?')
+    await h.send(msg)
+    h.host.startTurn(claude.sessionId)
+    await poll(h)
+    h.host.finishTurn(claude.sessionId, 'Started it, waiting.', { background: true })
+    await poll(h)
+    expect(h.store.getSession(claude.sessionId)?.state).toBe('working')
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId, silent: false })
+    expect(h.messenger.last(thread).markdown).toContain('Started it, waiting.')
+    const posted = h.messenger.sent(thread).length
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(posted)
+
+    // Woken by its background work, without a new prompt: a step on the way, then the result.
+    h.host.finishTurn(claude.sessionId, 'Half way.', { background: true })
+    await poll(h)
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId, silent: true })
+    h.host.finishTurn(claude.sessionId, 'The build is green.', { steps: 40 })
+    await poll(h)
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId, silent: false })
+    expect(h.messenger.last(thread).markdown).toContain('The build is green.')
+
+    // The conversation is over: what is typed in the terminal next is not an answer to it.
+    const total = h.messenger.sent(thread).length
+    h.host.typeInTerminal(claude.sessionId, 'refactor the parser')
+    await turn(h, claude.sessionId, 'Refactored.')
+    expect(h.messenger.sent(thread)).toHaveLength(total)
+  })
+
+  it('ends the conversation when a prompt is typed in the terminal meanwhile', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    await h.send(h.messenger.userMessage({ threadId: thread, text: 'watch the deploy' }))
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    h.host.finishTurn(codex2.sessionId, 'Watching.', { background: true })
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(1)
+    h.host.typeInTerminal(codex2.sessionId, 'something else entirely')
+    h.host.finishTurn(codex2.sessionId, 'Did something else.', { background: true })
+    await poll(h)
+    h.host.finishTurn(codex2.sessionId, 'And more of it.')
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(1)
+  })
+
+  it('answers a message whose turn was followed by the next one before a poll', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    const first = h.messenger.userMessage({ threadId: thread, text: 'are the tests green?' })
+    await h.send(first)
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    h.host.finishTurn(codex2.sessionId, 'All green.')
+    const second = h.messenger.userMessage({ threadId: thread, text: 'then release it' })
+    await h.send(second)
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: first.messageId })
+    expect(h.messenger.last(thread).markdown).toContain('All green.')
+    h.host.finishTurn(codex2.sessionId, 'Released.')
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(2)
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: second.messageId })
+  })
+
+  it('looks again when the transcript is behind the end of the turn', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    await h.send(h.messenger.userMessage({ threadId: thread, text: 'how are the tests?' }))
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    const before = [...h.host.transcripts.get(codex2.sessionId)!]
+    h.host.finishTurn(codex2.sessionId, 'All tests pass.')
+    const after = h.host.transcripts.get(codex2.sessionId)!
+    h.host.transcripts.set(codex2.sessionId, before)
+    h.host.turnStates.set(codex2.sessionId, 'working')
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(0)
+
+    h.host.transcripts.set(codex2.sessionId, after)
+    h.host.turnStates.set(codex2.sessionId, 'done')
+    h.clock.advance(5_000)
+    await poll(h)
+    expect(h.messenger.last(thread).markdown).toContain('All tests pass.')
+  })
+
+  it('stops looking at a transcript that never shows the end of the turn', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    let reads = 0
+    h.host.readTranscript = async () => {
+      reads++
+      return { state: 'unknown', entries: [{ role: 'tool', text: '', clipped: false }] }
+    }
+    h.host.setState(codex2.sessionId, 'done')
+    for (let i = 0; i < 10; i++) {
+      await poll(h)
+      h.clock.advance(3_600_000)
+    }
+    expect(reads).toBe(4)
+  })
+
+  it('is not told to forget a turn by what an agent or a delivery says about the session', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    await h.send(h.messenger.userMessage({ threadId: thread, text: 'how are the tests?' }))
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    h.host.finishTurn(codex2.sessionId, 'All tests pass.')
+    // The session is recorded again before the next poll sees the turn end.
+    await h.engine.notify({ type: 'info', message: 'by the way', caller: callerOf(codex2) })
+    await poll(h)
+    expect(h.messenger.last(thread).markdown).toContain('All tests pass.')
+  })
+
+  it('posts what an agent said last when it left work in the background and Orcagram restarted', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    const msg = h.messenger.userMessage({ threadId: thread, text: 'start the training' })
+    await h.send(msg)
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    h.host.finishTurn(codex2.sessionId, 'Training runs.', { background: true })
+    h.store.saveSession({ ...h.store.getSession(codex2.sessionId)!, lastAssistantMessage: 'Training runs.' })
+    const after = h.restart()
+    await poll(after)
+    expect(after.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId })
+  })
+})
+
+describe('which turn took a message', () => {
+  it('does not take a short message for a part of an earlier prompt', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    h.host.typeInTerminal(codex2.sessionId, 'yes, but look at the parser first')
+    await turn(h, codex2.sessionId, 'The parser is fine.')
+    h.host.typeInTerminal(codex2.sessionId, 'long task')
+    h.host.startTurn(codex2.sessionId)
+    await poll(h)
+    const msg = h.messenger.userMessage({ threadId: thread, text: 'yes' })
+    await h.send(msg)
+    const entries = h.host.transcripts.get(codex2.sessionId)!
+    h.host.transcripts.set(
+      codex2.sessionId,
+      entries.filter((e) => e.text !== 'yes'), // still in the agent's own queue
+    )
+    h.host.finishTurn(codex2.sessionId, 'Long task done.')
+    await poll(h)
+    expect(h.messenger.sent(thread)).toHaveLength(0)
+    h.host.typeInTerminal(codex2.sessionId, 'yes')
+    await turn(h, codex2.sessionId, 'Went ahead.')
+    expect(h.messenger.sent(thread)).toHaveLength(1)
+    expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId })
+  })
+
+  it('answers the same text sent twice with the answer of each turn', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    for (const answer of ['Half done.', 'All done.']) {
+      const msg = h.messenger.userMessage({ threadId: thread, text: 'status?' })
+      await h.send(msg)
+      await turn(h, codex2.sessionId, answer)
+      expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId })
+      expect(h.messenger.last(thread).markdown).toContain(answer)
+      h.clock.advance(60_000)
+    }
+    expect(h.messenger.sent(thread)).toHaveLength(2)
+  })
+
+  it('answers from the final words alone when the host has no transcript of the agent', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    h.host.readTranscript = async (id) => {
+      const words = h.host.sessions.get(id)?.lastAssistantMessage
+      return { state: 'unknown', entries: words ? [{ role: 'assistant', text: words, clipped: false }] : [] }
+    }
+    // Twice the same words: two turns, two answers; more activity after them is neither.
+    for (let i = 1; i <= 2; i++) {
+      h.clock.advance(60_000)
+      const msg = h.messenger.userMessage({ threadId: thread, text: `fix number ${i}` })
+      await h.send(msg)
+      h.clock.advance(4_000)
+      h.host.startTurn(codex2.sessionId)
+      await poll(h)
+      h.clock.advance(4_000)
+      h.host.finishTurn(codex2.sessionId, 'Done.')
+      await poll(h)
+      h.clock.advance(4_000)
+      h.host.setState(codex2.sessionId, 'done')
+      await poll(h)
+      expect(h.messenger.sent(thread)).toHaveLength(i)
+      expect(h.messenger.last(thread)).toMatchObject({ replyTo: msg.messageId })
+    }
+  })
+
+  it('does not take the words of the turn before for the answer to a message typed after it', async () => {
+    const h = createHarness()
+    const { codex2 } = await twoProjects(h)
+    const thread = h.threadOf('github:acme/blog')
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    h.host.readTranscript = async (id) => {
+      await held
+      const words = h.host.sessions.get(id)?.lastAssistantMessage
+      return { state: 'unknown', entries: words ? [{ role: 'assistant', text: words, clipped: false }] : [] }
+    }
+    h.host.startTurn(codex2.sessionId)
+    await h.engine.tick()
+    h.host.finishTurn(codex2.sessionId, 'Older work done.')
+    await h.engine.tick() // the look at that turn waits for the host
+    h.clock.advance(1_000)
+    h.engine.dispatch(h.messenger.userMessage({ threadId: thread, text: 'new work' }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(h.host.delivered.map((d) => d.text)).toEqual(['new work'])
+    release()
+    await h.engine.settle()
+    expect(h.messenger.sent(thread)).toHaveLength(0)
   })
 })
 

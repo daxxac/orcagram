@@ -28,6 +28,12 @@ export class MuteService {
     this.deps.store.setState('mutes', scopes)
   }
 
+  /** A project's mute goes on under its new id. */
+  changeProjectId(from: string, to: string): void {
+    const { [from]: until, ...others } = this.scopes()
+    if (until !== undefined) this.deps.store.setState('mutes', { ...others, [to]: until })
+  }
+
   mutedUntil(projectId: string | null): number | null {
     const now = this.deps.clock.now()
     const scopes = this.scopes()
