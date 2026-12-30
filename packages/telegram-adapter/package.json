@@ -13,6 +13,6 @@
     "@orcagram/core": "workspace:*",
     "@orcagram/shared": "workspace:*",
     "grammy": "^1.48.0",
-    "marked": "^18.4.2"
+    "marked": "^18.4.4"
   }
 }
